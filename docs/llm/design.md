@@ -134,6 +134,7 @@ transcripts that look different may get through.
   that Claude has read (1-50) to the hidden half (51-100).
 - **Claude never opens or prints sentences or labels 51-100.** They are only checked
   with code that reports counts.
+- The user labels only 51-100. Sentences 1-50 are not used (see `baselines.md`).
 - `label_sentences.py` shows one sentence at a time, without suggestions or sources.
 
 ## Pilot

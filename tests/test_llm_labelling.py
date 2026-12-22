@@ -95,10 +95,34 @@ def test_keys_give_the_right_labels_in_the_right_files(tmp_path: Path) -> None:
     assert saved(parts[0]) == [["1", "positive"], ["2", "negative"]]
     assert saved(parts[1]) == [["3", "neutral"], ["4", "positive"]]
     for number in range(4):
-        assert f"Sentence {number + 1} of 4\n\nMade-up sentence {number + 1}." in shown[number]
+        assert f"Sentence {number + 1}   ({number + 1} of 4)\n\nMade-up sentence {number + 1}." in shown[number]
         for other in range(4):
             assert (f"Made-up sentence {other + 1}." in shown[number]) == (other == number)
     assert "All 4 sentences are labelled" in shown[4]
+
+
+def test_question_mark_means_not_understood(tmp_path: Path) -> None:
+    parts = make_parts(tmp_path)
+    done, shown = press(parts, ["?", "p", "b", "b", "q"])
+    assert done == 2
+    assert saved(parts[0]) == [["1", "not understood"], ["2", "positive"]]
+    assert "Your earlier answer: not understood" in shown[4]
+    assert "Sentence 3   (3 of 4)" in press(parts, ["q"])[1][0]
+
+
+def test_it_starts_at_51_and_leaves_other_labels_alone(tmp_path: Path) -> None:
+    assert len(label_sentences.PARTS) == 1
+    assert label_sentences.PARTS[0].sentences.name == "sentences_51-100.csv"
+    assert label_sentences.PARTS[0].labels.name == "labels_51-100.csv"
+
+    parts = make_parts(tmp_path)
+    press(parts, ["p", "n", "u", "q"])
+    # Only the second file, like the real program. It continues after the saved label.
+    done, shown = press([parts[1]], ["n", "q"])
+    assert "Sentence 4   (2 of 2)" in shown[0]
+    assert done == 2
+    assert saved(parts[0]) == [["1", "positive"], ["2", "negative"]]
+    assert saved(parts[1]) == [["3", "neutral"], ["4", "negative"]]
 
 
 def test_each_answer_is_saved_at_once(tmp_path: Path) -> None:
@@ -114,7 +138,7 @@ def test_it_continues_where_the_user_stopped(tmp_path: Path, quit_key: str) -> N
     parts = make_parts(tmp_path)
     assert press(parts, ["p", "n", "u", quit_key])[0] == 3
     done, shown = press(parts, ["n", "q"])
-    assert "Sentence 4 of 4" in shown[0]
+    assert "Sentence 4   (4 of 4)" in shown[0]
     assert done == 4
     assert saved(parts[0]) == [["1", "positive"], ["2", "negative"]]
 
@@ -122,9 +146,9 @@ def test_it_continues_where_the_user_stopped(tmp_path: Path, quit_key: str) -> N
 def test_going_back_changes_an_answer_and_keeps_the_others(tmp_path: Path) -> None:
     parts = make_parts(tmp_path)
     _, shown = press(parts, ["p", "n", "u", "b", "b", "u", "q"])
-    assert "Sentence 2 of 4" in shown[5]
+    assert "Sentence 2   (2 of 4)" in shown[5]
     assert "Your earlier answer: negative" in shown[5]
-    assert "Sentence 4 of 4" in shown[6]
+    assert "Sentence 4   (4 of 4)" in shown[6]
     assert saved(parts[0]) == [["1", "positive"], ["2", "neutral"]]
     assert saved(parts[1]) == [["3", "neutral"]]
 
@@ -132,8 +156,8 @@ def test_going_back_changes_an_answer_and_keeps_the_others(tmp_path: Path) -> No
 def test_going_back_works_at_the_start_and_at_the_end(tmp_path: Path) -> None:
     parts = make_parts(tmp_path)
     _, shown = press(parts, ["b", "p", "p", "p", "p", "p", "b", "n", "q"])
-    assert "Sentence 1 of 4" in shown[1]
-    assert "Sentence 4 of 4" in shown[7]
+    assert "Sentence 1   (1 of 4)" in shown[1]
+    assert "Sentence 4   (4 of 4)" in shown[7]
     assert saved(parts[1]) == [["3", "positive"], ["4", "negative"]]
 
 
@@ -148,8 +172,9 @@ def test_other_keys_do_nothing(tmp_path: Path) -> None:
 def test_no_suggestion_or_source_is_shown(tmp_path: Path) -> None:
     _, shown = press(make_parts(tmp_path), ["q"])
     assert shown == [
-        "Sentence 1 of 4\n\nMade-up sentence 1.\n\n"
-        "p = positive   n = negative   u = neutral   b = go back   q = save and quit"
+        "Sentence 1   (1 of 4)\n\nMade-up sentence 1.\n\n"
+        "p = positive   n = negative   u = neutral   ? = do not understand\n"
+        "b = go back    q = save and quit"
     ]
 
 

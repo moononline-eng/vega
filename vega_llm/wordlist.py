@@ -12,9 +12,10 @@ from pathlib import Path
 
 WORDS_FOLDER = Path(__file__).parent / "words"
 
-VERSION = "draft-1"
-# Set once, after the user has labelled the sentences. No report may be scored before.
-LOCKED_HASH: str | None = None
+VERSION = "1.0"
+# Locked by the user on 2026-12-22, exactly as it was first written. The planned
+# improvement with labelled sentences was skipped. No word may be changed after this.
+LOCKED_HASH: str | None = "405f16e8dc11e5a614da958ed3c8beeeed3d4a1d032c9c6a5723b5cb72af6fb8"
 
 # A negation reverses a listed word up to this many words later in the sentence.
 NEGATION_REACH = 3

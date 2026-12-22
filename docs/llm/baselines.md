@@ -39,8 +39,14 @@ Words are in `vega_llm/words/`, one exact form per line.
   "n't", reverse a listed word up to 3 words later in the same sentence.
 - **Left out:** words that are usually neutral in reports, such as tax, cost, liability,
   debt, risk and short.
-- **Lock:** the user labels 100 sentences. Sentences 1-50 may improve the list once.
-  Then it is locked with a version and hash, and measured on sentences 51-100.
+- **Lock:** version 1.0, locked by the user on 2026-12-22 with 164 positive and 318
+  negative words, exactly as first written. SHA-256 of both files:
+  `405f16e8dc11e5a614da958ed3c8beeeed3d4a1d032c9c6a5723b5cb72af6fb8`.
+- **Skipped step:** the plan was to improve the list once with labelled sentences 1-50.
+  The user decided to skip it before labelling anything. Nobody has labelled 1-50.
+- **Check:** the user labels only sentences 51-100, and the list is measured on them.
+  Sentences marked "not understood" are counted and reported, but left out of all
+  agreement results, for our list, VADER and "always neutral" alike.
 - **Results to report:** total agreement and agreement for each label, for our list and
   VADER, next to what "always neutral" would get. If most sentences are neutral, that
   simple answer scores high, so beating it is the real test.
@@ -52,4 +58,7 @@ Words are in `vega_llm/words/`, one exact form per line.
 - Companies choose their words, so reports sound better than the results are.
 - Claude wrote the list, so it is not fully independent of the model being tested.
 - It doesn't know whether results were better or worse than expected.
-- One person's labels on 50 sentences are a small and personal measure.
+- It was never improved with labelled sentences, so it may be weaker than it could have
+  been. Beating it is then easier for Claude, and the final report must say so.
+- One person's labels on at most 50 sentences are a small and personal measure. Leaving
+  out sentences that were not understood may leave out the harder ones.

@@ -41,10 +41,10 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
 - **Baselines:** VADER with its word list unchanged, and our own finance word list.
   Never use Loughran-McDonald or copy another restricted list. Nothing may depend on
   other people's approval. Claude must beat both.
-- **Our word list:** never choose words from pilot reports or stock returns. The user
-  labels 100 sentences; never suggest or show labels. Sentences 1-50 improve the list
-  once, then it is locked with a version and hash and measured on 51-100. No changes
-  after that. **Never open, print or read sentences or labels 51-100**
+- **Our word list:** never choose words from pilot reports or stock returns. It is
+  locked as version 1.0 without the planned improvement step; never change it. The user
+  labels only sentences 51-100, which measure it; never suggest or show labels.
+  "Not understood" ones are counted but left out of the agreement. **Never open, print or read sentences or labels 51-100**
   (`data_llm/labelling/`); only code that reports counts may use them. Report agreement
   in total and per label, for both baselines and for "always neutral".
 - **Which filings count:** decided from the filing's own content only, never from later

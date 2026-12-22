@@ -10,11 +10,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-LABELS = {"p": "positive", "n": "negative", "u": "neutral"}
+NOT_UNDERSTOOD = "not understood"
+# Sentences that the user did not understand are counted, but left out of the agreement.
+LABELS = {"p": "positive", "n": "negative", "u": "neutral", "?": NOT_UNDERSTOOD}
 BACK = "b"
 # The last one is Ctrl+C.
 QUIT = ("q", "\x03")
-HELP = "p = positive   n = negative   u = neutral   b = go back   q = save and quit"
+HELP = (
+    "p = positive   n = negative   u = neutral   ? = do not understand\n"
+    "b = go back    q = save and quit"
+)
 
 
 class LabelFileError(Exception):
@@ -82,7 +87,7 @@ def screen(items: list[Item], index: int) -> str:
     if index == len(items):
         return f"All {len(items)} sentences are labelled.\n\nb = go back   q = quit"
     item = items[index]
-    lines = [f"Sentence {index + 1} of {len(items)}", ""]
+    lines = [f"Sentence {item.number}   ({index + 1} of {len(items)})", ""]
     lines.extend(textwrap.wrap(item.sentence, width=76))
     lines.append("")
     if item.label != "":

@@ -102,6 +102,14 @@ def test_a_damaged_list_is_refused(tmp_path: Path, positive: str, negative: str)
         wordlist.load_word_list(tmp_path)
 
 
+def test_our_list_is_locked_as_version_1() -> None:
+    assert wordlist.VERSION == "1.0"
+    assert wordlist.LOCKED_HASH == (
+        "405f16e8dc11e5a614da958ed3c8beeeed3d4a1d032c9c6a5723b5cb72af6fb8"
+    )
+    wordlist.check_locked()
+
+
 def test_no_scoring_before_the_lock_or_after_a_change(tmp_path: Path) -> None:
     write_lists(tmp_path, "good\n", "bad\n")
     with pytest.raises(wordlist.WordListError, match="not locked"):

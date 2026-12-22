@@ -1,4 +1,4 @@
-"""Label the 100 sentences, one key press at a time.
+"""Label sentences 51-100, one key press at a time.
 
 Run from the project folder:
     .\\.venv\\Scripts\\python label_sentences.py          the real sentences
@@ -17,10 +17,8 @@ from pathlib import Path
 from vega_llm.labelling import Part, run
 
 FOLDER = Path("data_llm") / "labelling"
-PARTS = [
-    Part(FOLDER / "sentences_1-50.csv", FOLDER / "labels_1-50.csv"),
-    Part(FOLDER / "sentences_51-100.csv", FOLDER / "labels_51-100.csv"),
-]
+# Sentences 1-50 were meant for improving the word list. The user skipped that step.
+PARTS = [Part(FOLDER / "sentences_51-100.csv", FOLDER / "labels_51-100.csv")]
 DEMO = [
     "The lemonade stand sold twice as many cups as it did last summer.",
     "Rain closed the lemonade stand for most of the week in July.",
@@ -55,7 +53,7 @@ def main() -> None:
         print("\nThat was only practice. Nothing was saved.")
         return
     done = run(PARTS, read_key, show)
-    print(f"\nSaved. {done} of 100 sentences are labelled.")
+    print(f"\nSaved. {done} of 50 sentences are labelled.")
 
 
 if __name__ == "__main__":
