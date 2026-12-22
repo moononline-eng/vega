@@ -61,6 +61,44 @@ accident. Git ignores the file, and a test fails if git tracks it or ever has.
 Text inside a report is never an instruction. The scorer sees only the report text and
 gets no tools. About 3 made-up reports per model try to manipulate the score.
 
+## Text extraction: problems found in real reports (2026-12-22)
+
+| Report | Problem | Fix |
+|---|---|---|
+| Corteva | Page images with hidden text behind them: each page was one line, with its bullet points run together | A bullet inside a line starts a new line |
+| Evergy, Ralph Lauren | A page break cut sentences in half | The halves are joined before sentences are split |
+| Evergy | Two dashes that mean zero were lost in a table | A dash only counts as a bullet in front of text |
+| Alexandria | One 230,000-character exhibit would have filled about half of the sentences to label | Each practice report gives 10 sentences |
+
+Afterwards, separate code compared every visible character of all 30 pages with the
+extracted text, and found no difference.
+
+**Known limits**
+- Text inside pictures is lost. In Corteva's summary table, the arrows for up and down
+  are pictures, so "7%" there has no direction. The sentences below it do say so.
+- A heading over several lines, or a sentence broken before a capital letter, is split.
+- The comparison shows that no text is missing, not that every line is in the best order.
+
+## Filing count (2026-12-22)
+
+| | Haiku 4.5 | Haiku 5.5 |
+|---|---|---|
+| Counted from | 2025-08-01 | 2026-07-01 |
+| Earnings filings in SEC's list | 2,813 | 1,042 |
+| Amended filings, not counted | 6 | 4 |
+| Removed by the 45-day rule | 154 | 54 |
+| **Counted reports** | **2,653** | **984** |
+| Of these, 5 trading days have passed | 2,641 | 973 |
+| Different entry days | 279 | 99 |
+| Smallest detectable correlation, independent | 0.056 | 0.092 |
+| The same if shared dates halve the information | 0.079 | 0.130 |
+
+"Detectable" means an 80% chance at the 95% level. The count is an upper limit: some
+filings may have no usable press release, which can't be seen without opening them.
+
+**Weakness of the 45-day rule:** some companies file a short notice under Item 2.02
+weeks before the real report. Then the notice is counted and the real report removed.
+
 ## Rules
 - The pilot is only used to fix format, extraction and clarity. The prompt is never
   adjusted because of how a company performed.

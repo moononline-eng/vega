@@ -24,6 +24,9 @@ ABBREVIATIONS = {
 # something that can start a sentence.
 POSSIBLE_END = re.compile(r"[.!?][\"'”’)\]]*\s+(?=[\"'“‘(\[]*[A-Z0-9$])")
 
+# Such as "7", "- 7 -" or "Page 7 of 12".
+PAGE_NUMBER = re.compile(r"[-–—\s]*(?:page\s+)?\d{1,3}(?:\s+of\s+\d+)?[-–—\s]*", re.IGNORECASE)
+
 # A word has at least two letters, so numbers and single letters do not count.
 WORD = re.compile(r"[A-Za-z]{2,}")
 
@@ -53,13 +56,37 @@ def split_line(line: str) -> list[str]:
     return sentences
 
 
+def join_broken_lines(lines: list[str]) -> list[str]:
+    """Join a sentence that a page break has cut in two.
+
+    A line continues the line before if it starts with a small letter and the line
+    before has no end mark. A page number between them is left out.
+    """
+    joined: list[str] = []
+    for raw_line in lines:
+        line = raw_line.strip()
+        if PAGE_NUMBER.fullmatch(line) is not None:
+            continue
+        if (
+            len(joined) > 0
+            and line[:1].islower()
+            and CELL_SEPARATOR not in line
+            and CELL_SEPARATOR not in joined[-1]
+            and not joined[-1].endswith((".", "!", "?", ":"))
+        ):
+            joined[-1] += " " + line
+        else:
+            joined.append(line)
+    return joined
+
+
 def split_sentences(text: str) -> list[str]:
     """All sentences of a report with at least MINIMUM_WORDS words, in order."""
     sentences = []
-    for line in text.splitlines():
+    for line in join_broken_lines(text.splitlines()):
         if CELL_SEPARATOR in line:
             continue
-        for sentence in split_line(line.strip()):
+        for sentence in split_line(line):
             if len(WORD.findall(sentence)) >= MINIMUM_WORDS:
                 sentences.append(sentence)
     return sentences

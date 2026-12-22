@@ -21,6 +21,10 @@ SKIPPED_TAGS = {"script", "style", "head"}
 VOID_TAGS = {"br", "hr", "img", "meta", "link", "input", "col", "area", "base", "wbr"}
 
 BULLETS = {"•", "·", "●", "▪", "■", "◦", "○", "–", "—", "-", "*", "o", "§", "➢", "✓"}
+HAS_LETTERS = re.compile(r"[A-Za-z]{2,}")
+# Some reports are page images with the text hidden behind them. There, a whole page is
+# one line, with its bullet points in the middle.
+INLINE_BULLET = re.compile(r"\s+(?=[•●▪■]\s)")
 INVISIBLE = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
 
 
@@ -34,13 +38,14 @@ def clean_line(text: str) -> str:
 
 
 def join_cells(cells: list[str]) -> str:
-    """Join the cells of a row, keeping "$", "%" and brackets with their number."""
+    """Join the filled cells of a row, keeping "$", "%" and brackets with their number."""
     parts: list[str] = []
     glue_next = ""
-    for cell in cells:
-        if cell == "":
-            continue
-        if cell in BULLETS and len(parts) == 0:
+    for index in range(len(cells)):
+        cell = cells[index]
+        # A dash in front of text is a bullet. In front of a number it means zero.
+        starts_text = index == 0 and len(cells) > 1 and HAS_LETTERS.search(cells[1])
+        if cell in BULLETS and starts_text:
             glue_next = cell + " "
         elif cell in ("$", "($", "(", "€", "£"):
             glue_next += cell
@@ -159,8 +164,13 @@ def extract_text(page: str) -> str:
     lines = []
     for raw_line in reader.finish().splitlines():
         line = clean_line(raw_line)
-        if line != "":
+        if line == "":
+            continue
+        if CELL_SEPARATOR in line:
             lines.append(line)
+            continue
+        for part in INLINE_BULLET.split(line):
+            lines.append(part)
     text = "\n".join(lines)
     if len(split_sentences(text)) < MINIMUM_SENTENCES:
         raise ExtractionError(f"Fewer than {MINIMUM_SENTENCES} sentences of text")

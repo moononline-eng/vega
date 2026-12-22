@@ -6,12 +6,13 @@ Finished parts are saved in data_llm/ and are not fetched again.
 """
 
 import csv
-import hashlib
 import json
+import random
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 from vega_llm import companies, sampling, timing
+from vega_llm.extract import extract_text
 from vega_llm.filings import Filing, first_reports, list_earnings_filings
 from vega_llm.locks import MODEL_LOCKS, new_york_date
 from vega_llm.power import smallest_detectable_correlation
@@ -96,28 +97,70 @@ def print_count(model_id: str, listed: dict[int, list[Filing]]) -> None:
           f"{halved:.3f} if shared dates halve the information")
 
 
+def print_follow_ups(model_id: str, listed: dict[int, list[Filing]]) -> None:
+    """Show what the 45-day rule removes: company names and dates only."""
+    start = MODEL_LOCKS[model_id].test_start()
+    removed = []
+    for company in load_companies(TEST_LISTS[model_id]):
+        counted, set_aside = first_reports(listed[company.cik])
+        for filing in set_aside:
+            if filing.form != "8-K" or new_york_date(filing.accepted_at) < start:
+                continue
+            last_counted = None
+            for report in counted:
+                if report.accepted_at <= filing.accepted_at:
+                    last_counted = report
+            removed.append((company.name, last_counted, filing))
+    print(f"\nThe 45-day rule removes {len(removed)} filings for {model_id}")
+    for name, report, filing in random.Random(sampling.SEED).sample(removed, 5):
+        print(f"  {name}: counted {new_york_date(report.accepted_at)}, "
+              f"removed {new_york_date(filing.accepted_at)}")
+    per_company: dict[str, int] = {}
+    for name, _, _ in removed:
+        per_company[name] = per_company.get(name, 0) + 1
+    several = []
+    for name in per_company:
+        if per_company[name] >= 4:
+            several.append(f"{name} ({per_company[name]})")
+    print(f"  Companies with 4 or more removed: {', '.join(several)}")
+
+
 def save_reports(reports: list[sampling.Report], skipped: list[sampling.Skipped]) -> None:
     folder = FOLDER / "reports"
     folder.mkdir(parents=True, exist_ok=True)
     with open(folder / "reports.csv", "x", encoding="utf-8", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["group", "company", "cik", "accession", "accepted_at_utc",
-                         "url", "characters", "text_sha256"])
+                         "url"])
         for report in reports:
             name = report.filing.accession
             (folder / f"{name}.htm").write_text(report.page, encoding="utf-8")
-            (folder / f"{name}.txt").write_text(report.text, encoding="utf-8")
             writer.writerow([
                 report.group, report.filing.company, report.filing.cik, name,
                 report.filing.accepted_at.isoformat(),
-                report.filing.document_url(report.filename), len(report.text),
-                hashlib.sha256(report.text.encode("utf-8")).hexdigest(),
+                report.filing.document_url(report.filename),
             ])
     with open(folder / "skipped.csv", "x", encoding="utf-8", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["company", "accession", "reason"])
         for item in skipped:
             writer.writerow([item.company, item.accession, item.reason])
+
+
+def load_reports() -> list[sampling.Report]:
+    """Extract the text again from the saved pages, so SEC is only asked once."""
+    folder = FOLDER / "reports"
+    reports = []
+    with open(folder / "reports.csv", encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            accepted_at = datetime.fromisoformat(row["accepted_at_utc"])
+            filing = Filing(int(row["cik"]), row["company"], "8-K", row["accession"], accepted_at)
+            page = (folder / f"{row['accession']}.htm").read_text(encoding="utf-8")
+            text = extract_text(page)
+            (folder / f"{row['accession']}.txt").write_text(text, encoding="utf-8")
+            filename = row["url"].split("/")[-1]
+            reports.append(sampling.Report(row["group"], filing, filename, page, text))
+    return reports
 
 
 def main() -> None:
@@ -130,14 +173,20 @@ def main() -> None:
     print(f"Listed the earnings filings of {len(listed)} companies")
     for model_id in TEST_LISTS:
         print_count(model_id, listed)
+        print_follow_ups(model_id, listed)
 
-    if (FOLDER / "reports" / "reports.csv").exists():
-        print("\nThe reports were already fetched")
-        return
-    reports, skipped = sampling.select_reports(client, load_companies(PILOT_LIST), listed)
-    save_reports(reports, skipped)
-    print(f"\nSaved {len(reports)} reports, skipped {len(skipped)} companies")
+    if not (FOLDER / "reports" / "reports.csv").exists():
+        members = load_companies(PILOT_LIST)
+        reports, skipped = sampling.select_reports(client, members, listed)
+        save_reports(reports, skipped)
+        print(f"\nSaved {len(reports)} reports, skipped {len(skipped)} companies")
+    reports = load_reports()
+    print(f"\nExtracted the text of {len(reports)} reports")
+
     sheet = FOLDER / "sentences_to_label.csv"
+    if sheet.exists():
+        print(f"The sentence sheet already exists and is left alone: {sheet}")
+        return
     chosen = sampling.choose_sentences(reports)
     sampling.write_sentence_sheet(chosen, sheet, FOLDER / "sentences_key.csv")
     print(f"Sentences to label: {sheet}")

@@ -21,7 +21,9 @@ from vega_llm.sentences import split_sentences
 SEED = 20261222
 PILOT_REPORTS = 20
 PRACTICE_REPORTS = 10
-LABEL_SENTENCES = 100
+SENTENCES_PER_REPORT = 10
+# Longer ones are legal lists that can fill a page. They are too long to label.
+LONGEST_SENTENCE = 600
 
 # Before the cutoff locks of both models.
 FIRST_DAY = date(2025, 1, 1)
@@ -100,21 +102,27 @@ def select_reports(
     raise FilingError(f"Only {len(reports)} usable reports were found")
 
 
-def choose_sentences(
-    reports: list[Report], count: int = LABEL_SENTENCES, seed: int = SEED
-) -> list[tuple[str, str]]:
-    """Random sentences from the practice reports, as (filing number, sentence)."""
-    pool = []
+def choose_sentences(reports: list[Report], seed: int = SEED) -> list[tuple[str, str]]:
+    """Random sentences from the practice reports, as (filing number, sentence).
+
+    Every report gives equally many, because one very long report would otherwise fill
+    half of the sheet. The final order is random, so both halves mix all reports.
+    """
+    generator = random.Random(seed)
+    chosen = []
     seen = set()
     for report in reports:
         if report.group != "practice":
             continue
+        pool = []
         for sentence in split_sentences(report.text):
             shown = sentence.lstrip(LEADING_MARKS)
-            if shown not in seen:
+            if shown not in seen and len(shown) <= LONGEST_SENTENCE:
                 seen.add(shown)
                 pool.append((report.filing.accession, shown))
-    return random.Random(seed).sample(pool, count)
+        chosen.extend(generator.sample(pool, SENTENCES_PER_REPORT))
+    generator.shuffle(chosen)
+    return chosen
 
 
 def write_sentence_sheet(

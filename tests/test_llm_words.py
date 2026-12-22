@@ -46,6 +46,31 @@ def test_table_rows_and_short_pieces_are_left_out() -> None:
     assert split_sentences(text) == ["Exactly five words are enough"]
 
 
+@pytest.mark.parametrize("between", ["", "7\n", "- 7 -\n", "Page 7 of 12\n"])
+def test_a_sentence_cut_by_a_page_break_is_joined(between: str) -> None:
+    # Found in the reports of Evergy and Ralph Lauren.
+    text = f"Results may differ because of the actions of\n{between}people who influence our plans."
+    assert split_sentences(text) == [
+        "Results may differ because of the actions of people who influence our plans."
+    ]
+
+
+def test_separate_lines_are_not_joined() -> None:
+    text = (
+        "Sales grew in all of our regions\n"
+        "Costs fell in all of our regions.\n"
+        "eBay sellers also reported higher sales\n"
+        "Revenue in the last quarter | 10\n"
+        "and a line after a table row"
+    )
+    assert split_sentences(text) == [
+        "Sales grew in all of our regions",
+        "Costs fell in all of our regions.",
+        "eBay sellers also reported higher sales",
+        "and a line after a table row",
+    ]
+
+
 # --- The list itself ---------------------------------------------------------
 
 

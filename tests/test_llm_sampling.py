@@ -104,6 +104,25 @@ def test_only_original_filings_from_the_pilot_period_are_picked() -> None:
     assert sampling.pick_filing([amended, good, before], 1) == good
 
 
+def test_a_very_long_report_does_not_fill_the_sheet_and_long_lists_are_left_out() -> None:
+    # Found in Alexandria's report: 230,000 characters in one exhibit.
+    reports = []
+    for cik in range(1, 11):
+        lines = []
+        for number in range(1000 if cik == 1 else 12):
+            lines.append(f"Sentence {number} of company {cik} was made up here.")
+        lines.append(f"Legal list {cik} is far too long to label: " + "one more risk; " * 60)
+        filing = make_filing(cik)
+        reports.append(sampling.Report("practice", filing, "r.htm", "", "\n".join(lines)))
+    chosen = sampling.choose_sentences(reports)
+    from_first = 0
+    for accession, sentence in chosen:
+        assert len(sentence) <= 600
+        if accession == reports[0].filing.accession:
+            from_first += 1
+    assert from_first == 10
+
+
 def test_sentences_come_only_from_practice_reports_and_have_no_labels(tmp_path: Path) -> None:
     companies = make_companies(40)
     reports, _ = sampling.select_reports(FakeSec(set()), companies, filings_for(companies))
@@ -114,9 +133,13 @@ def test_sentences_come_only_from_practice_reports_and_have_no_labels(tmp_path: 
     chosen = sampling.choose_sentences(reports)
     assert chosen == sampling.choose_sentences(reports)
     assert len(set(chosen)) == 100
+    per_report: dict[str, int] = {}
     for accession, sentence in chosen:
         assert accession in practice
+        per_report[accession] = per_report.get(accession, 0) + 1
         assert sentence.startswith("Sentence")
+
+    assert list(per_report.values()) == [10] * 10
 
     sheet = tmp_path / "sheet.csv"
     sampling.write_sentence_sheet(chosen, sheet, tmp_path / "key.csv")
