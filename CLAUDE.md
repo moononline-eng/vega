@@ -1,0 +1,114 @@
+# Vega: rules for the coding agent
+
+Vega is a serious personal trading project in Python. The long-term goal is a
+reliable trading agent for US stocks, and UCITS ETFs that track US indexes.
+Reliable means it does exactly what was designed and stops safely when
+something fails. It does not mean profitable. Assume a strategy has no edge
+until the data shows otherwise.
+
+Current scope: MILESTONE 1 ONLY, a backtester the user can trust.
+Design decisions and their reasons are in `docs/architecture.md`.
+
+## Commands (PowerShell, from the project folder)
+- Run the tests: `.\.venv\Scripts\python -m pytest`
+- Install packages: `.\.venv\Scripts\python -m pip install -r requirements.txt`
+
+## Milestone 1
+Backtest one simple strategy on daily data and compare it honestly with
+buy-and-hold of the same instrument.
+
+- **Data:** daily open and close for SPY, adjusted consistently for dividends
+  and splits, plus daily USD/SEK rates. Cache as CSV. Check for missing days,
+  duplicates, zero prices, and extreme jumps. Unreviewed daily moves above 15%
+  stop the run. List all daily moves above 7% for the user to review, without
+  stopping. SPY is research only; an EU investor would trade a UCITS equivalent.
+- **Strategy:** hold when the close is above its 200-day moving average,
+  otherwise stay in USD cash. No trades until 200 days of data exist.
+- **Cash:** earns a configurable interest rate, default 0%.
+- **Costs:** configurable brokerage fee and spread on every trade.
+  Buy-and-hold also pays its purchase cost. Both sell at the final close and
+  pay costs, labelled separately from strategy trades.
+- **Currency:** report in USD first, then in SEK. Convert SEK to USD once at
+  the start and back once at the end, with a configurable exchange fee. Treat
+  strategy and buy-and-hold identically.
+- **Period:** start strategy and benchmark on the same date, after warm-up.
+- **Output:** total and yearly return, Sharpe ratio, max drawdown, number of
+  trades, total costs, a trade list as CSV, and a chart of strategy vs
+  buy-and-hold.
+- **Runs:** the main result uses 10,000 SEK. Two robustness checks: one run
+  with 100,000 SEK, and one with 10,000 SEK and all costs doubled (brokerage
+  fee, minimum fee, spread, exchange fee). They are not tuning. Log all of them
+  in `docs/experiments.md` and never use them to change the strategy.
+
+## Out of scope (do not build or stub)
+Broker connections, logins, live or paper orders, LLM calls, web UI, database,
+parameter optimization.
+
+## Correctness rules
+- No look-ahead: a signal from day T's close trades at day T+1's open at the
+  earliest.
+- Develop on data through 2021. Data from 2022 onward is a locked test set.
+  Code must refuse to use it without an explicit flag. **Never set that flag
+  unless the user asks.**
+- For the locked test, download the full history again as one new snapshot.
+  Never join two adjusted downloads.
+- In the locked test, pre-2022 data only warms up the 200-day average. Both
+  portfolios start on the first trading day of 2022.
+- Before the locked test is run, write the user's success criterion in
+  `docs/evaluation.md`. Ask the user for it; never choose it.
+- **Do not run the strategy on real data until the user has given the success
+  criterion.** Remind the user before step 5 of the build order. Tests with
+  small made-up price series are fine.
+- Log every strategy variant tried in `docs/experiments.md`, including failures.
+- Never tune parameters to improve results. If a result looks surprisingly
+  good, assume a bug and investigate.
+- Never invent data or results. Say so if something cannot be verified.
+
+## Tests
+Use small, hand-calculated price series. Cover:
+- fees, spread, currency conversion, trade timing, and every metric
+- missing and invalid data
+- changing future prices never changes past decisions
+- the same input always gives the same output
+
+Never weaken or delete a test just to make it pass.
+
+## Long-term design (do not build yet, but do not block it)
+- Separate modules for data, strategy, risk, execution, and metrics.
+- Strategy code never knows which broker is used.
+- The same strategy and risk code runs in backtest, paper, and live.
+- LLM output is only ever one input. Deterministic code decides order size and
+  can reject any order.
+- When anything is uncertain: do not trade, alert the user.
+- Secrets never appear in code, git, logs, or chat.
+
+Planned later, one milestone at a time, only when the user says so:
+2. Walk-forward testing
+3. Risk manager with hard limits and a kill switch
+4. Failure testing and paper trading
+5. LLM news score as one input
+6. Live trading with a tiny account and manual order approval
+
+## Code style
+- Plain for-loops. No list comprehensions, lambdas, map/filter, or functional
+  style. Readable library calls (e.g. a pandas rolling mean) are fine; explain
+  any that are not obvious.
+- Type hints, few dependencies, simple code over clever code.
+
+## Workflow
+1. Build one module at a time with its tests. Run them and show the real output.
+2. Commit after each working step.
+3. After a step, stop and wait for the user's approval before the next one.
+4. At the end, show three trades step by step (signal, date, price, fee,
+   resulting balance) so the user can verify them by hand. List all known
+   weaknesses. Do not start milestone 2.
+
+Build order:
+1. Setup: git, virtual environment, rules, architecture, config
+2. Data: download, cache, validation, 2022 lock
+3. Strategy: 200-day signal
+4. Execution: fees, spread, cash interest, trade list
+5. Backtest loop: strategy and buy-and-hold through the same code
+   (first remind the user about the success criterion)
+6. Currency and metrics
+7. Report: summary, CSV, chart, three trades to check, known weaknesses

@@ -1,0 +1,32 @@
+# Vega settings. All rates are fractions: 0.001 means 0.10%.
+#
+# The date where the locked test set begins is deliberately NOT here.
+# It will be a constant in the code, so editing this file cannot unlock it.
+
+[capital]
+main_sek = 10000.0          # main result
+comparison_sek = 100000.0   # extra run: shows the effect of the minimum fee
+
+[costs]
+# Placeholders, not quotes from a real broker.
+brokerage_rate = 0.001      # 0.10% of the trade value
+minimum_fee_usd = 1.0       # lowest brokerage fee per trade
+spread_rate = 0.0002        # full spread 0.02%; half is paid on each trade
+exchange_fee_rate = 0.0025  # 0.25%, paid at the start and at the end
+
+[robustness]
+cost_multiplier = 2.0       # extra run: all four costs above times this
+
+[cash]
+yearly_interest_rate = 0.0
+
+[strategy]
+moving_average_days = 200
+
+[data]
+first_date = 1993-01-29     # SPY's first trading day according to Yahoo
+
+[validation]
+stop_move = 0.15            # an unreviewed daily move above this stops the run
+review_move = 0.07          # moves above this are listed, without stopping
+max_fx_age_days = 5         # oldest USD/SEK rate that may be used

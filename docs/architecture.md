@@ -1,0 +1,124 @@
+# Architecture and design decisions
+
+These are the decisions approved for milestone 1. Only the settings
+(`config.toml`, `vega/config.py`) exist so far; the rest describes what will be
+built. Update this file when a decision changes.
+
+## Modules
+
+| Module | Job |
+|---|---|
+| `config.py` | Load and check settings |
+| `data.py` | Download, cache and load prices and rates; enforce the 2022 lock |
+| `validation.py` | Find missing, duplicate, zero or extreme values |
+| `strategy.py` | Turn closing prices into "hold" or "cash" |
+| `execution.py` | Turn a decision into a trade with price, spread and fee |
+| `backtest.py` | Step through the days; same code for strategy and benchmark |
+| `currency.py` | Convert between SEK and USD |
+| `metrics.py` | Calculate return, Sharpe ratio and drawdown |
+| `report.py` | Write the summary, trade list and chart |
+
+The strategy only sees prices and only returns a decision. It knows nothing
+about brokers, fees or account size, so the same code can later run in paper and
+live trading. A risk module will later sit between strategy and execution. It is
+not built or stubbed now.
+
+## Data
+
+**Sources.** SPY comes from Yahoo and USD/SEK from the Riksbank
+(`SEKUSDPMI`). Both are free and go back to 1993. Weaknesses:
+- Yahoo is an unofficial source. It can change or stop without warning, and
+  early opening prices may be of poor quality.
+- The Riksbank gives one reference rate per day, not a price anyone can trade
+  at, and has no rate on Swedish holidays.
+
+**Adjusted open.** Yahoo adjusts only the close for dividends. We calculate
+`adjusted open = open * adjusted close / close`. Without this, open and close
+would be on different scales and every dividend would create a false return.
+
+**One download is one snapshot; two are never joined.** When a dividend is paid,
+Yahoo rescales *all* earlier adjusted prices. The same day therefore has
+different adjusted prices in downloads made at different times.
+
+Example: a price is 100 on every day, then a dividend of 1 is paid. A download
+made before the dividend shows the earlier days as 100. A download made after
+shows them as 99. Joining old rows from the first with new rows from the second
+creates a step from 100 to 99 that never happened to an investor. It would give
+a false return and distort the 200-day average on either side of the join.
+
+So the locked test downloads the full history again as one new snapshot. Within
+one snapshot, rescaling all earlier prices by the same factor changes neither
+the returns nor whether a close is above its average.
+
+**Reproducibility.** A snapshot is never silently overwritten, and its SHA-256
+hash is recorded. Data files are not in git, because the prices are not ours to
+publish.
+
+**Bad data stops the run.** Missing NYSE days, duplicates and zero prices are
+errors. Nothing is filled in, because an invented price gives an invented result.
+- Daily moves above 15% stop the run until the user has reviewed them.
+- Daily moves above 7% are listed for review without stopping the run.
+
+**NYSE days** come from `pandas_market_calendars`. A simple weekday check would
+miss holidays and special closures such as 11 to 14 September 2001.
+
+## Locked test set
+
+Data from 2022 onward is locked, so there is one honest final test.
+- The normal download stops at 2021-12-31, so locked prices are not on disk.
+- The loader also refuses later dates unless an explicit flag is given.
+- The lock date will be a constant in the code, not a setting, so editing
+  `config.toml` cannot unlock the data.
+- In the locked test, pre-2022 prices only warm up the 200-day average. Both
+  portfolios start on the first trading day of 2022. The decision for that day's
+  open uses the last close of 2021, so there is no look-ahead.
+- The success criterion is written down before any strategy result is seen.
+  Choosing it afterwards would let the results influence it.
+
+The test is not fully blind: the user and the coding agent both know roughly how
+markets behaved after 2021.
+
+## Strategy and timing
+
+- Hold when the close is strictly above its 200-day average, otherwise cash.
+  The average includes the current day's close.
+- A signal from day T's close trades at the open of day T+1. The close is not
+  known until the market has shut, so trading at that close would be look-ahead.
+- In development, the first signal uses the 200th close. Both portfolios start
+  at the next open.
+
+## Money
+
+- **Fractional shares, all-in.** Adjusted prices are not the prices people paid,
+  so a whole number of adjusted shares would have no real meaning.
+- **Spread.** Half the spread is paid when buying and half when selling.
+- **Fee.** The brokerage rate times the trade value, but at least the minimum
+  fee. The amounts are placeholders, not quotes from a real broker.
+- **Final sale.** Both portfolios sell at the last close and pay costs, because
+  converting back to SEK implies selling. It is labelled separately, since the
+  strategy did not decide it.
+- **Cash interest.** Default 0%, accrued per calendar day. This probably
+  understates the strategy in years when interest rates were higher.
+- **Dividends** are reinvested without cost or tax. All taxes are ignored.
+- **SEK.** The exchange fee is paid once at the start and once at the end. Daily
+  SEK values use the latest rate on or before that date, at most 5 days old, so
+  a later rate is never used.
+- **Sharpe ratio.** Daily returns above the cash rate, times the square root of
+  252 (about the number of trading days in a year).
+
+## Runs
+
+| Run | Capital | Costs | Purpose |
+|---|---|---|---|
+| Main | 10,000 SEK | Normal | The result |
+| Larger account | 100,000 SEK | Normal | How much the minimum fee hurts a small account |
+| Double costs | 10,000 SEK | All four doubled | How sensitive the result is to costs |
+
+The last two are robustness checks, not tuning. They are logged in
+`docs/experiments.md` and never used to change the strategy.
+
+## Settings
+
+Settings are in `config.toml`, which Python can read without an extra package.
+Missing, misspelled, unknown or unreasonable settings stop the program. A
+misspelled fee that was silently ignored would make every result wrong.

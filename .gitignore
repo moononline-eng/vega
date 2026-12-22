@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Downloaded prices and generated results
+/data/
+/output/
+
+# Secrets must never be committed
+.env
+.env.*
+*.key
+*.pem
+
+# Personal tool settings
+.claude/settings.local.json
