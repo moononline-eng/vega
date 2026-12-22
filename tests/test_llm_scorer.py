@@ -504,13 +504,16 @@ def test_the_pilot_can_never_pass_the_approved_amount(
 def test_the_users_own_file_is_empty_and_never_replaced(tmp_path: Path) -> None:
     (tmp_path / "reports").mkdir()
     lines = ["group,company,url"]
-    for number in range(9):
+    for number in range(3):
         lines.append(f"pilot,Company {number},https://example.com/{number}")
-    lines.append("practice,Other,https://example.com/x")
+    for number in range(20):
+        lines.append(f"practice,Other {number},https://example.com/x{number}")
     (tmp_path / "reports" / "reports.csv").write_text("\n".join(lines), encoding="utf-8")
     chosen = pick_own_reports.pick(tmp_path)
     assert chosen == pick_own_reports.pick(tmp_path)
     assert len(chosen) == 3
+    for report in chosen:
+        assert report["group"] == "pilot"
     path = tmp_path / "my_scores.csv"
     pick_own_reports.write_empty_file(path, chosen)
     rows = path.read_text(encoding="utf-8-sig").splitlines()
