@@ -140,17 +140,30 @@ def find_last_day(history: PriceHistory, window: Window) -> tuple[date | None, s
     return last_day, None
 
 
-def calculate(history: PriceHistory | None, spy: PriceHistory, window: Window) -> Outcome:
-    """The return above SPY and the first reaction for one report."""
+def find_missing(
+    history: PriceHistory | None, spy: PriceHistory, window: Window
+) -> tuple[date | None, str | None]:
+    """The day the stock is sold, or the reason why no return can be calculated.
+
+    Gives no price and no return, so it can be used before those may be seen.
+    """
     if find_last_day(spy, window) != (window.days[-1], None):
         raise ReturnError(f"SPY has no usable prices for {window.days[0]}")
     if history is None:
-        return Outcome(window, None, None, "no price history found", ())
+        return None, "no price history found"
     last_day, missing = find_last_day(history, window)
     if last_day is None:
-        return Outcome(window, None, None, missing, ())
+        return None, missing
     if not dividend_check(history, window, last_day):
-        return Outcome(window, None, None, "adjusted prices don't match the dividends", ())
+        return None, "adjusted prices don't match the dividends"
+    return last_day, None
+
+
+def calculate(history: PriceHistory | None, spy: PriceHistory, window: Window) -> Outcome:
+    """The return above SPY and the first reaction for one report."""
+    last_day, missing = find_missing(history, spy, window)
+    if last_day is None or history is None:
+        return Outcome(window, None, None, missing, ())
 
     held, reaction = growth(history, window, last_day)
     spy_held, spy_reaction = growth(spy, window, window.days[-1])

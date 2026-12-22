@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from prepare_llm_reports import FOLDER, TEST_LISTS, load_companies
-from run_real_test import APPROVED_MODEL, CALENDAR_START, LISTED_AT
+from run_real_test import APPROVED_MODEL, CALENDAR_START, LISTED_AT, load_saved_filings
 from vega_llm import timing
 from vega_llm.api_client import ApiClient, BatchClient
 from vega_llm.batch import BatchReport, BatchScorer, Collected
@@ -55,16 +55,6 @@ class Choice:
     problems: list[str]
     # Companies without any counted report, which were skipped.
     skipped: list[str]
-
-
-def load_saved_filings(company: Company) -> list[Filing]:
-    """Only the list saved on 2026-12-22 is used. It is never fetched again."""
-    path = FOLDER / "listing" / f"{company.cik}.json"
-    filings = []
-    for form, accession, accepted in json.loads(path.read_text(encoding="utf-8")):
-        accepted_at = datetime.fromisoformat(accepted)
-        filings.append(Filing(company.cik, company.name, form, accession, accepted_at))
-    return filings
 
 
 def first_counted(

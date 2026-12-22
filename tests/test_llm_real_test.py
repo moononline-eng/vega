@@ -268,19 +268,31 @@ def test_the_program_waits_for_a_slow_batch(tmp_path: Path) -> None:
     budget.close()
 
 
-def test_the_real_test_is_not_approved_and_runs_only_once(tmp_path: Path) -> None:
-    # The user chose the model on 2026-12-23, but has not approved the rest of the test.
+def test_steps_b_and_c_need_their_own_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    # The user chose the model on 2026-12-23, but has not approved step B or C.
     assert run_real_test.APPROVED_MODEL == HAIKU_45
     assert run_real_test.APPROVED_LIMIT is None
-    result = tmp_path / "result.txt"
-    with pytest.raises(LockedDataError, match="not approved"):
+    assert run_real_test.OUTCOME_APPROVED is False
+    for option, step in (("--score", "step B"), ("--outcome", "step C")):
+        monkeypatch.setattr("sys.argv", ["run_real_test.py", option])
+        with pytest.raises(LockedDataError, match=f"not approved {step}"):
+            run_real_test.main()
+    # Without a choice nothing happens, and both at once is no choice.
+    for arguments in ([], ["--score", "--outcome"]):
+        monkeypatch.setattr("sys.argv", ["run_real_test.py"] + arguments)
         run_real_test.main()
-    with pytest.raises(LockedDataError, match="not approved"):
-        run_real_test.check_approved(HAIKU_45, None, result)
-    assert run_real_test.check_approved(HAIKU_45, 5, result) == (HAIKU_45, 5)
+        assert "Choose" in capsys.readouterr().out
+
+
+def test_the_outcome_is_calculated_only_once(tmp_path: Path) -> None:
+    result = tmp_path / "result.txt"
+    assert run_real_test.check_score_approved(HAIKU_45, 5) == (HAIKU_45, 5)
+    assert run_real_test.check_outcome_approved(HAIKU_45, True, result) == HAIKU_45
     result.write_text("done", encoding="utf-8")
     with pytest.raises(LockedDataError, match="only once"):
-        run_real_test.check_approved(HAIKU_45, 5, result)
+        run_real_test.check_outcome_approved(HAIKU_45, True, result)
 
 
 def test_the_result_names_every_missing_report() -> None:

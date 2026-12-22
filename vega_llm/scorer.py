@@ -142,7 +142,7 @@ def now() -> datetime:
 class Scorer:
     def __init__(
         self,
-        client: Client,
+        client: Client | None,
         budget: Budget,
         folder: Path,
         clock: Callable[[], datetime] = now,
@@ -168,6 +168,8 @@ class Scorer:
         question = self.prepare(model_id, report_text, accepted_at, repeat, allow_locked_reports)
         if question.path.exists():
             return self.load(question.path, question.identity)
+        if self.client is None:
+            raise ScorerError("Only saved answers can be used here")
         call = self.budget.reserve(highest_cost(question.request), question.note())
         # If this fails, the reservation stays, because the call may have cost money.
         answer = self.client.send(question.request)

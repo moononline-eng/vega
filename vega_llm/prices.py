@@ -26,6 +26,10 @@ class PriceError(Exception):
     """The source couldn't be reached, or its answer can't be trusted."""
 
 
+class PriceDataError(PriceError):
+    """The source answered, but the answer can't be used."""
+
+
 @dataclass(frozen=True)
 class Listing:
     """What SEC says today about a company number."""
@@ -80,12 +84,12 @@ def parse_history(content: bytes, ticker: str, first: date, last: date) -> Price
         quote = result["indicators"]["quote"][0]
         adjusted = result["indicators"]["adjclose"][0].get("adjclose", [])
         if symbol != ticker or currency != "USD":
-            raise PriceError(f"Expected {ticker} in USD, got {symbol} in {currency}")
+            raise PriceDataError(f"Expected {ticker} in USD, got {symbol} in {currency}")
         prices: dict[date, DayPrice] = {}
         for index in range(len(stamps)):
             day = new_york_day(stamps[index])
             if day in prices:
-                raise PriceError(f"{ticker} has {day} twice")
+                raise PriceDataError(f"{ticker} has {day} twice")
             prices[day] = DayPrice(
                 day,
                 as_number(quote["open"][index]),
@@ -102,10 +106,10 @@ def parse_history(content: bytes, ticker: str, first: date, last: date) -> Price
         for event in result.get("events", {}).get("splits", {}).values():
             splits[new_york_day(event["date"])] = event["splitRatio"]
     except (ValueError, KeyError, IndexError, TypeError) as error:
-        raise PriceError(f"Unexpected answer for {ticker} ({type(error).__name__})") from None
+        raise PriceDataError(f"Unexpected answer for {ticker} ({type(error).__name__})") from None
     for day in list(prices) + list(dividends) + list(splits):
         if not first <= day <= last:
-            raise PriceError(f"{ticker} has data for {day}, outside the requested days")
+            raise PriceDataError(f"{ticker} has data for {day}, outside the requested days")
     return PriceHistory(ticker, prices, dividends, splits)
 
 
@@ -120,6 +124,10 @@ def load_history(
     """Daily prices between two days, from disk if fetched before. None if unknown."""
     check_may_fetch_prices(last, allow_locked_prices)
     path = folder / f"{ticker}_{first}_{last}.json"
+    # An empty file remembers that the source didn't know the ticker.
+    unknown = path.with_suffix(".unknown")
+    if unknown.exists():
+        return None
     if not path.exists():
         start = datetime(first.year, first.month, first.day, tzinfo=timezone.utc)
         after = last + timedelta(days=1)
@@ -132,6 +140,8 @@ def load_history(
         }
         status, content = fetch(YAHOO_ADDRESS + ticker, parameters)
         if status == 404:
+            folder.mkdir(parents=True, exist_ok=True)
+            unknown.touch()
             return None
         if status != 200:
             raise PriceError(f"Yahoo answered {status} for {ticker}")

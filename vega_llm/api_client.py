@@ -84,18 +84,44 @@ def read_message(message: Any) -> Answer:
     )
 
 
+def connect(http_client: Any) -> anthropic.Anthropic:
+    # max_retries=0: a repeated call would cost money that the budget doesn't see.
+    return anthropic.Anthropic(
+        api_key=read_credential(ANTHROPIC_API_KEY),
+        base_url=API_ADDRESS,
+        max_retries=0,
+        timeout=TIMEOUT_SECONDS,
+        http_client=http_client,
+    )
+
+
+def count_input(client: anthropic.Anthropic, request: dict[str, Any]) -> int:
+    counted = {}
+    for name in request:
+        if name != "max_tokens":
+            counted[name] = request[name]
+    try:
+        return client.messages.count_tokens(**counted).input_tokens
+    except anthropic.AnthropicError as error:
+        raise hide_details(error) from None
+
+
+class TokenCounter:
+    """Can only use the API's free token count, so it needs no approval to pay."""
+
+    def __init__(self, http_client: Any = None) -> None:
+        self._client = connect(http_client)
+
+    def count_tokens(self, request: dict[str, Any]) -> int:
+        """The API's own count of the input tokens. Free, and gives no answer."""
+        return count_input(self._client, request)
+
+
 class ApiClient:
     def __init__(self, paid_calls_approved: bool = False, http_client: Any = None) -> None:
         if not paid_calls_approved:
             raise NotApprovedError("The user has not approved paid calls")
-        # max_retries=0: a repeated call would cost money that the budget doesn't see.
-        self.client = anthropic.Anthropic(
-            api_key=read_credential(ANTHROPIC_API_KEY),
-            base_url=API_ADDRESS,
-            max_retries=0,
-            timeout=TIMEOUT_SECONDS,
-            http_client=http_client,
-        )
+        self.client = connect(http_client)
 
     def send(self, request: dict[str, Any]) -> Answer:
         try:
@@ -106,14 +132,7 @@ class ApiClient:
 
     def count_tokens(self, request: dict[str, Any]) -> int:
         """The API's own count of the input tokens. Free, and gives no answer."""
-        counted = {}
-        for name in request:
-            if name != "max_tokens":
-                counted[name] = request[name]
-        try:
-            return self.client.messages.count_tokens(**counted).input_tokens
-        except anthropic.AnthropicError as error:
-            raise hide_details(error) from None
+        return count_input(self.client, request)
 
     def create_batch(self, requests: list[tuple[str, dict[str, Any]]]) -> str:
         """Hand in many requests at once and return the batch's ID."""

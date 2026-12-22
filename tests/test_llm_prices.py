@@ -92,8 +92,10 @@ def test_unknown_tickers_and_errors_are_different_things(tmp_path: Path) -> None
         return 429, b""
 
     assert load_history("AAA", FIRST, LAST, tmp_path, fetch=unknown) is None
+    # An unknown ticker is remembered, so nobody is asked again.
+    assert load_history("AAA", FIRST, LAST, tmp_path, fetch=broken) is None
     with pytest.raises(PriceError, match="429"):
-        load_history("AAA", FIRST, LAST, tmp_path, fetch=broken)
+        load_history("BBB", FIRST, LAST, tmp_path, fetch=broken)
 
 
 def test_locked_prices_are_refused_before_anyone_is_asked(tmp_path: Path) -> None:

@@ -4,6 +4,7 @@ Every function needs the user's flag before it touches locked data. Anything tha
 wrong for one report becomes a reason in the table, so no report can disappear.
 """
 
+import hashlib
 import json
 import time
 from collections.abc import Callable
@@ -25,8 +26,15 @@ from vega_llm.filings import (
     sort_by_time,
 )
 from vega_llm.judge import Row
-from vega_llm.locks import check_may_join_returns, get_lock, new_york_date
-from vega_llm.prices import Fetch, fetch_yahoo, find_ticker, load_history
+from vega_llm.locks import LockedDataError, check_may_join_returns, get_lock, new_york_date
+from vega_llm.prices import (
+    Fetch,
+    Listing,
+    PriceDataError,
+    fetch_yahoo,
+    find_ticker,
+    load_history,
+)
 from vega_llm.report_type import LONGEST_DELAY, Classification, classify, first_full_reports
 from vega_llm.returns import PriceHistory, calculate, find_window
 from vega_llm.scorer import Scorer
@@ -123,6 +131,35 @@ def select_reports(
     return reports, aside
 
 
+def save_report_list(reports: list[TestReport], path: Path) -> None:
+    """Fix which reports are in the test. An existing list must be the same."""
+    if path.exists():
+        check_report_list(reports, path)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(report_list(reports), indent=1), encoding="utf-8")
+    temporary.replace(path)
+
+
+def report_list(reports: list[TestReport]) -> list[list[str | None]]:
+    rows: list[list[str | None]] = []
+    for report in reports:
+        text_hash = None
+        if report.text is not None:
+            text_hash = hashlib.sha256(report.text.encode("utf-8")).hexdigest()
+        rows.append([report.filing.accession, text_hash, report.problem])
+    return rows
+
+
+def check_report_list(reports: list[TestReport], path: Path) -> None:
+    """Stop if the reports are not exactly those fixed in step A."""
+    if not path.exists():
+        raise LockedDataError("Step A has not been done")
+    if json.loads(path.read_text(encoding="utf-8")) != report_list(reports):
+        raise LockedDataError("The reports are not the same as in step A")
+
+
 def count_per_company(companies: list[Company], reports: list[TestReport]) -> list[str]:
     """Every company with fewer counted reports than is most common, so none disappears.
 
@@ -173,6 +210,17 @@ def score_reports(
             failures += 1
 
 
+def load_listing(client: SecClient, company: Company, folder: Path) -> Listing:
+    """What SEC says about a company's ticker, from disk if it was asked before."""
+    path = folder / f"ticker_{company.cik}.json"
+    if not path.exists():
+        listing = find_ticker(client, company.cik, company.ticker)
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps([listing.name, listing.ticker]), encoding="utf-8")
+    name, ticker = json.loads(path.read_text(encoding="utf-8"))
+    return Listing(name, ticker)
+
+
 def load_prices(
     client: SecClient,
     reports: list[TestReport],
@@ -203,16 +251,21 @@ def load_prices(
         company = report.company
         if company.cik in histories:
             continue
-        listing = find_ticker(client, company.cik, company.ticker)
+        listing = load_listing(client, company, folder)
         if listing.ticker is None:
             histories[company.cik] = None
             notes.append(f"{company.name}: SEC lists no ticker today")
             continue
         if listing.ticker != company.ticker.replace(".", "-"):
             notes.append(f"{company.name}: ticker {company.ticker} is now {listing.ticker}")
-        histories[company.cik] = load_history(
-            listing.ticker, first, last, folder, allow_locked_prices, fetch
-        )
+        try:
+            histories[company.cik] = load_history(
+                listing.ticker, first, last, folder, allow_locked_prices, fetch
+            )
+        except PriceDataError as error:
+            histories[company.cik] = None
+            notes.append(f"{company.name}: unusable prices: {error}")
+            continue
         if histories[company.cik] is None:
             notes.append(f"{company.name}: no prices for {listing.ticker}")
     return spy, histories, notes

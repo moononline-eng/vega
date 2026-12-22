@@ -29,8 +29,8 @@ Design decisions and their reasons are in `docs/architecture.md`.
   `--paid` unless the user has approved it.**
 - Check the method with made-up data, free: `.\.venv\Scripts\python simulate_real_test.py`
 - Check prices of the pilot reports, free: `.\.venv\Scripts\python check_prices.py`
-- **Never run `run_real_test.py`, or fill in its model or limit, unless the user has approved
-  both in writing.**
+- **Never run `run_real_test.py --score` or `--outcome`, or fill in their approvals, unless the
+  user has approved that step in writing.**
 
 ## LLM research
 Can Claude read an earnings press release and give a score that predicts whether the
@@ -41,10 +41,10 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
 - **Stage 2:** the real test is built. Only its first batch of 20 reports was approved,
   and it is done (`run_first_batch.py`). Never send it again.
   The rest is split into steps A (free checks, `run_step_a.py`), B (score) and C (outcome).
-  Only step A is approved. In step A, never show or summarise prices or returns. Rules in `docs/llm/real_test.md`; they never
-  change after results. Until the user approves the rest: no other paid calls, no other
-  post-cutoff reports, and no post-cutoff prices, returns, scores or reasons. Prices are only fetched for
-  the pre-cutoff pilot reports, and no correlation is calculated from them.
+  Only step A is approved: it saves reports and prices to disk, but prices, returns, scores
+  and reasons are never shown or summarised. Rules in `docs/llm/real_test.md`; they never
+  change after results. No other paid calls until the user approves step B. No returns joined
+  with scores until the user approves step C.
 - **Models:** `claude-haiku-4-5-20251001` is the main model, `claude-haiku-5-5` a
   comparison in the pilot. The scorer is model-independent, with a cutoff lock per
   model. The user chose `claude-haiku-4-5-20251001` for the real test on 2026-12-23.

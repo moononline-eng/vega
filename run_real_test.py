@@ -1,23 +1,30 @@
-"""The real test. It refuses to start until the user has chosen a model and a limit.
+"""Steps B and C of the real test. Step A is run_step_a.py.
 
 Run from the project folder, only when the user says so:
-    .\\.venv\\Scripts\\python run_real_test.py
+    .\\.venv\\Scripts\\python run_real_test.py --score      step B, PAID
+    .\\.venv\\Scripts\\python run_real_test.py --outcome    step C, only once
 
-The two values below are the user's decision. They are changed in a commit of their own,
+The approvals below are the user's decision. They are changed in a commit of their own,
 after the user has approved them in writing, and never by the program.
 """
 
+import json
+import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from prepare_llm_reports import FOLDER, TEST_LISTS, load_companies, load_filings
+from prepare_llm_reports import FOLDER, TEST_LISTS, load_companies
 from vega_llm import timing
 from vega_llm.api_client import ApiClient
 from vega_llm.batch import BatchScorer
 from vega_llm.budget import DOLLAR, Budget
-from vega_llm.judge import EDGE, STRONG_EDGE, Verdict, judge
+from vega_llm.judge import EDGE, MOST_MISSING, STRONG_EDGE, Verdict, judge
+from vega_llm.companies import Company
+from vega_llm.filings import Filing
 from vega_llm.locks import LockedDataError, get_lock
 from vega_llm.real_test import (
+    TestReport,
+    check_report_list,
     count_per_company,
     load_prices,
     make_rows,
@@ -26,26 +33,67 @@ from vega_llm.real_test import (
 )
 from vega_llm.scorer import Scorer
 from vega_llm.sec_client import SecClient
+from vega_llm.timing import TradingDay
 
-# The model was chosen by the user on 2026-12-23. The limit for the rest is not approved yet.
+# The model was chosen by the user on 2026-12-23.
 APPROVED_MODEL: str | None = "claude-haiku-4-5-20251001"
-# The total for the whole project, in nanodollars, including what is already spent.
+# Step B: the total for the whole project, in nanodollars, including what is already spent.
 APPROVED_LIMIT: int | None = None
+# Step C.
+OUTCOME_APPROVED = False
 
 # The day the lists of filings were saved. Later filings are not in the test.
 LISTED_AT = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
 CALENDAR_START = date(2025, 1, 2)
-RESULT = FOLDER / "real_test" / "result.txt"
+TEST_FOLDER = FOLDER / "real_test"
+REPORT_LIST = TEST_FOLDER / "reports.json"
+RESULT = TEST_FOLDER / "result.txt"
 
 
-def check_approved(model_id: str | None, limit: int | None, result: Path) -> tuple[str, int]:
-    """Stop unless the user has decided, and unless this is the first run."""
+def check_score_approved(model_id: str | None, limit: int | None) -> tuple[str, int]:
+    """Stop unless the user has approved step B."""
     if model_id is None or limit is None:
-        raise LockedDataError("The user has not approved the real test")
+        raise LockedDataError("The user has not approved step B")
+    get_lock(model_id)
+    return model_id, limit
+
+
+def check_outcome_approved(model_id: str | None, approved: bool, result: Path) -> str:
+    """Stop unless the user has approved step C, and unless this is the first time."""
+    if model_id is None or not approved:
+        raise LockedDataError("The user has not approved step C")
     get_lock(model_id)
     if result.exists():
-        raise LockedDataError("The real test has already been run, and it is run only once")
-    return model_id, limit
+        raise LockedDataError("The outcome has already been calculated, and only once is allowed")
+    return model_id
+
+
+def load_saved_filings(company: Company) -> list[Filing]:
+    """Only the list saved on 2026-12-22 is used. It is never fetched again."""
+    path = FOLDER / "listing" / f"{company.cik}.json"
+    filings = []
+    for form, accession, accepted in json.loads(path.read_text(encoding="utf-8")):
+        accepted_at = datetime.fromisoformat(accepted)
+        filings.append(Filing(company.cik, company.name, form, accession, accepted_at))
+    return filings
+
+
+def load_reports(
+    client: SecClient, model_id: str, companies: list[Company], days: list[TradingDay]
+) -> tuple[list[TestReport], list[str]]:
+    """All counted reports and the filings set aside, one company at a time."""
+    reports = []
+    aside = []
+    for number, company in enumerate(companies, start=1):
+        found, set_aside = select_reports(
+            client, model_id, [(company, load_saved_filings(company))], days, LISTED_AT,
+            TEST_FOLDER / "filings", allow_locked_reports=True,
+        )
+        reports.extend(found)
+        aside.extend(set_aside)
+        if number % 50 == 0:
+            print(f"  {number} of {len(companies)} companies", flush=True)
+    return reports, aside
 
 
 def describe(verdict: Verdict, notes: list[str]) -> str:
@@ -79,42 +127,83 @@ def describe(verdict: Verdict, notes: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main() -> None:
-    model_id, limit = check_approved(APPROVED_MODEL, APPROVED_LIMIT, RESULT)
-    folder = RESULT.parent
+def check_answers(scorer: Scorer, model_id: str, reports: list[TestReport]) -> None:
+    """Stop if step B left too many reports without any answer at all.
+
+    Invalid answers are answers. A few without an answer are listed as missing.
+    """
+    without = 0
+    for report in reports:
+        if report.problem is None:
+            question = scorer.prepare(
+                model_id, report.text, report.filing.accepted_at, 1, allow_locked_reports=True
+            )
+            without += not question.path.exists()
+    if without > MOST_MISSING * len(reports):
+        raise LockedDataError(f"{without} reports have no answers, so step B is not finished")
+
+
+def refuse_to_fetch(address: str, parameters: dict[str, str]) -> tuple[int, bytes]:
+    raise LockedDataError("Step C only uses prices that were saved in step A")
+
+
+def score() -> None:
+    """Step B. Prints no score."""
+    model_id, limit = check_score_approved(APPROVED_MODEL, APPROVED_LIMIT)
+    days = timing.load_trading_days(CALENDAR_START, LISTED_AT.date())
+    reports, _ = load_reports(SecClient(), model_id, load_companies(TEST_LISTS[model_id]), days)
+    check_report_list(reports, REPORT_LIST)
+    budget = Budget(FOLDER / "costs.jsonl", limit=limit)
+    try:
+        api = ApiClient(paid_calls_approved=True)
+        scorer = Scorer(api, budget, FOLDER / "answers")
+        score_reports(
+            BatchScorer(api, scorer, TEST_FOLDER / "batch.json"), model_id, reports,
+            allow_locked_reports=True,
+        )
+        print(f"Spent in total: ${budget.spent() / DOLLAR:.4f}")
+    finally:
+        budget.close()
+
+
+def outcome() -> None:
+    """Step C. Makes no paid calls and downloads no prices."""
+    model_id = check_outcome_approved(APPROVED_MODEL, OUTCOME_APPROVED, RESULT)
+    if (TEST_FOLDER / "batch.json").exists():
+        raise LockedDataError("A batch from step B is still under way")
     client = SecClient()
     days = timing.load_trading_days(CALENDAR_START, LISTED_AT.date())
-    listed = []
     companies = load_companies(TEST_LISTS[model_id])
-    for company in companies:
-        listed.append((company, load_filings(client, company)))
-    reports, aside = select_reports(
-        client, model_id, listed, days, LISTED_AT, folder / "filings", allow_locked_reports=True
-    )
-    print(f"{len(reports)} counted reports, {len(aside)} filings set aside")
-
-    budget = Budget(FOLDER / "costs.jsonl", limit=limit)
-    api = ApiClient(paid_calls_approved=True)
-    scorer = Scorer(api, budget, FOLDER / "answers")
-    score_reports(
-        BatchScorer(api, scorer, folder / "batch.json"), model_id, reports,
-        allow_locked_reports=True,
-    )
-    print(f"Spent in total: ${budget.spent() / DOLLAR:.2f}")
-
-    spy, histories, notes = load_prices(
-        client, reports, days, folder / "prices", allow_locked_prices=True
-    )
-    rows, more_notes = make_rows(
-        scorer, model_id, reports, spy, histories, days, allow_locked_reports=True,
-        allow_returns=True,
-    )
+    reports, aside = load_reports(client, model_id, companies, days)
+    check_report_list(reports, REPORT_LIST)
+    budget = Budget(FOLDER / "costs.jsonl")
+    try:
+        scorer = Scorer(None, budget, FOLDER / "answers")
+        check_answers(scorer, model_id, reports)
+        spy, histories, notes = load_prices(
+            client, reports, days, TEST_FOLDER / "prices", allow_locked_prices=True,
+            fetch=refuse_to_fetch,
+        )
+        rows, more_notes = make_rows(
+            scorer, model_id, reports, spy, histories, days, allow_locked_reports=True,
+            allow_returns=True,
+        )
+    finally:
+        budget.close()
     few = count_per_company(companies, reports)
     text = describe(judge(rows, allow_returns=True), notes + more_notes + few + aside)
     with open(RESULT, "x", encoding="utf-8") as file:
         file.write(text)
     print(text)
-    budget.close()
+
+
+def main() -> None:
+    if sys.argv[1:] == ["--score"]:
+        score()
+    elif sys.argv[1:] == ["--outcome"]:
+        outcome()
+    else:
+        print("Choose --score (step B) or --outcome (step C). Both need the user's approval.")
 
 
 if __name__ == "__main__":
