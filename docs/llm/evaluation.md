@@ -9,7 +9,8 @@ criterion, the final prompt and ONE model. None of them may change after results
   over exactly the same period.
 - **Main measure:** rank correlation between the score and that return, with a 95%
   interval that accounts for many reports sharing a date.
-- **Baselines:** Claude must beat BOTH VADER and our own word list.
+- **Baselines:** Claude must beat ALL THREE: VADER, our own word list and the opening
+  move (see `baselines.md`).
   Claude also sees the tables, which the baselines don't, so a win could partly come
   from more information. The report must say so.
 
@@ -47,7 +48,7 @@ the 90 saved filings must be classified again and any difference reported.
 
 | Outcome | Meaning |
 |---|---|
-| **Edge found** | Every condition in the success criterion holds, including beating both baselines |
+| **Edge found** | Every condition in the success criterion holds, including beating all three baselines |
 | **No useful edge** | The whole 95% interval lies below the smallest correlation that would be useful |
 | **Inconclusive** | Anything else: the data can't tell |
 
@@ -56,6 +57,7 @@ edge can easily fail to show up. "No useful edge" needs evidence that any edge i
 small to matter.
 
 ## Still to be decided by the user, before any returns are calculated
+- how "beat" is measured, including the direction of the opening move (see `baselines.md`)
 - the success criterion
 - the smallest correlation that would be useful
 - the one model that decides

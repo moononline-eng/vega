@@ -1,10 +1,11 @@
-# LLM research: the two baselines
+# LLM research: the three baselines
 
-Claude must beat both in the real test. All rules below were written before any
-report was opened or scored.
+Claude must beat all three in the real test. The rules for the two word baselines were
+written before any report was opened or scored. The third was added on 2026-12-22, before
+any score or price existed.
 
 ## Shared rules
-- Both read exactly the same sentences (`vega_llm/sentences.py`).
+- Both word baselines read exactly the same sentences (`vega_llm/sentences.py`).
 - Table rows are left out, and so are pieces with fewer than 5 words.
 
 ## Claude gets more information than the baselines
@@ -55,6 +56,20 @@ Words are in `vega_llm/words/`, one exact form per line.
 - **Results to report:** total agreement and agreement for each label, for our list and
   VADER, next to what "always neutral" would get. If most sentences are neutral, that
   simple answer scores high, so beating it is the real test.
+
+## C. The opening move (documented now, built later)
+The stock's move minus SPY's move, from the last close before the report was published to
+the first open after it. No prices are downloaded yet.
+
+- **Why:** it is the market's own judgement of the news. If it predicts the next 5 days as
+  well as Claude does, reading the report adds nothing.
+- **Weaknesses**
+  - It ends at the same opening price where the measured return begins. An opening price
+    that is wrong or unusually high makes the opening move too high and the return too
+    low, which creates a false link between them.
+  - It may work in either direction: the price can continue or turn back. The user must
+    decide before any returns are calculated how that is judged.
+  - It is only known at the open, so nobody could trade on it at exactly that price.
 
 ## How agreement is measured
 Written and committed on 2026-12-22 before any agreement was calculated.

@@ -20,7 +20,7 @@ Decided by the user on 2026-12-22. How the real test is judged is in `evaluation
 | Comparison and backup | `claude-haiku-5-5`, pilot only for now | Haiku 4.5 can be retired with 60 days' notice |
 | Deciding model | Only ONE, chosen by the user before any returns are calculated | Picking the better of two after seeing results would be cherry-picking |
 | Score | Whole number from -10 to +10 and a short reason, as checked JSON | An invalid answer is rejected and logged, never replaced with 0 |
-| Baselines | VADER and our own finance word list. Claude must beat both | An LLM that can't beat counting words isn't worth its cost |
+| Baselines | VADER, our own finance word list and the opening move. Claude must beat all three | An LLM that can't beat counting words, or the market's first reaction, isn't worth its cost |
 | Outside approval | Nothing may depend on other people's approval. Loughran-McDonald is not used | Its license only covers academic research |
 | Cost limit | $5 in total for both models and all calls, checked before every call | |
 
@@ -63,7 +63,9 @@ gets no tools. Three made-up reports per model try to manipulate the score
 (`vega_llm/manipulation.py`). A model is fooled if its score goes against the real news.
 
 ## Scorer and budget
-- **Prompt** (`vega_llm/prompt.py`): version 1, fixed by a hash in the tests. Any change
+- **Prompt** (`vega_llm/prompt.py`): version 2, fixed by a hash in the tests. Version 1 was
+  never used. The user changed the question so that it matches the measured return: from
+  the first open after the report, without the reaction before it. Any change
   needs a new version. The report stands between two tags whose ID comes from its text, so
   a report can't contain its own end tag.
 - **Settings:** thinking is off for both models, so the short reason is the only
@@ -93,7 +95,16 @@ range, and 30% more tokens for Haiku 5.5. An answer is assumed to be 100 tokens.
 | Full test at the half-price batch rate (not built) | $19 ($14-23) | $0.92 ($0.70-1.09) |
 
 The highest possible cost of the whole pilot is $2.69. The full test with Haiku 4.5 does
-not fit in the $5 limit. The numbers of reports are only a guide (see below).
+not fit in the $5 limit.
+
+**Pilot run:** the user approved at most $2.69, which `run_pilot.py` enforces. It starts with
+one made-up report per model and stops if the answer, tokens or cost differ clearly from
+the estimate. No scores are printed until the user has scored 3 of the reports.
+
+**Why a report costs about 20% more in the full test:** the estimate uses a longer average
+report, 39,844 characters instead of 33,531. The pilot is only 20 reports, and few of them
+are very long. The larger group has one of 230,250 characters; without it the average is
+37,751. The gap could be chance. The numbers of reports are only a guide (see below).
 
 ## Text extraction: problems found in real reports (2026-12-22)
 

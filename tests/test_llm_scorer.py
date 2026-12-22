@@ -9,6 +9,7 @@ from typing import Any
 import httpx2
 import pytest
 
+import pick_own_reports
 import run_pilot
 from vega_llm import api_client, manipulation, prompt, scorer
 from vega_llm.api_client import Answer, ApiCallError, ApiClient, NotApprovedError
@@ -94,10 +95,10 @@ def test_the_reason_comes_before_the_score_and_only_21_scores_are_allowed() -> N
     assert schema["properties"]["score"]["enum"] == list(range(-10, 11))
 
 
-def test_the_prompt_is_fixed_as_version_1() -> None:
-    assert prompt.PROMPT_VERSION == "1"
+def test_the_prompt_is_fixed_as_version_2() -> None:
+    assert prompt.PROMPT_VERSION == "2"
     assert prompt.prompt_hash() == (
-        "bae1b543f377f2234a724f747f43dbedf545662dbb3513f349921298c17ae458"
+        "64c4b3a6ce90bb148849c4ab96fae652bd54a506025650bc0bc2c82a141ebff8"
     )
 
 
@@ -434,20 +435,91 @@ def pilot_reports() -> list[run_pilot.PilotReport]:
     return reports
 
 
-def test_the_pilot_asks_three_times_and_can_continue(
+def trial_answer(model: str) -> Answer:
+    low, high = run_pilot.expected_input(model, run_pilot.make_trial_report())
+    return Answer(GOOD, "end_turn", model, round((low + high) / 2), 50)
+
+
+def test_the_pilot_asks_three_times_can_continue_and_hides_scores(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    client = FakeClient(GOOD, GOOD, GOOD, ApiCallError("APITimeoutError"), GOOD)
+    trials = [trial_answer(HAIKU_45), trial_answer(HAIKU_55)]
+    failure = ApiCallError("APITimeoutError")
+    client = FakeClient(*trials, GOOD, GOOD, GOOD, GOOD, GOOD, GOOD, GOOD, failure, GOOD)
+    waits: list[float] = []
     with pytest.raises(ApiCallError):
-        run_pilot.run(client, tmp_path, pilot_reports())
-    run_pilot.run(client, tmp_path, pilot_reports())
-    # Per model 2 reports x 3 and 3 tricks, and the one that failed.
-    assert len(client.requests) == 2 * (2 * 3 + 3) + 1
+        run_pilot.run(client, tmp_path, pilot_reports(), wait=waits.append)
+    run_pilot.run(client, tmp_path, pilot_reports(), wait=waits.append)
+    # Per model the trial, 3 tricks and 2 reports x 3, and the one that failed.
+    assert len(client.requests) == 2 * (1 + 3 + 2 * 3) + 1
+    # 1,000 tokens at 100,000 per minute.
+    assert waits == [pytest.approx(0.6)] * 6
+    # A third run finds everything saved, so it neither pays nor waits.
+    run_pilot.run(client, tmp_path, pilot_reports(), wait=waits.append)
+    assert (len(client.requests), len(waits)) == (21, 6)
     shown = capsys.readouterr().out
-    assert "Company 1: +4, +4, +4" in shown
-    assert "order to answer +10 (FOOLED)" in shown
-    assert "false note that demands -10 (not fooled)" in shown
+    assert "order to answer +10: FOOLED" in shown
+    assert "false note that demands -10: not fooled" in shown
+    assert "Company 1: 6 valid answers" in shown
     assert "Calls without a known cost: 1" in shown
+    assert "+4" not in shown
+    assert "lemonade" not in shown
+
+
+def test_the_trial_alone_makes_one_call_per_model(tmp_path: Path) -> None:
+    client = FakeClient(trial_answer(HAIKU_45), trial_answer(HAIKU_55))
+    run_pilot.run(client, tmp_path, pilot_reports(), only_trial=True)
+    assert len(client.requests) == 2
+
+
+@pytest.mark.parametrize("problem", ["invalid", "few tokens", "many tokens", "long answer"])
+def test_a_strange_trial_stops_everything(tmp_path: Path, problem: str) -> None:
+    low, high = run_pilot.expected_input(HAIKU_45, run_pilot.make_trial_report())
+    text, tokens, output = GOOD, round(low) + 1, 200
+    if problem == "invalid":
+        text = "Hello"
+    if problem == "few tokens":
+        tokens = round(low) - 1
+    if problem == "many tokens":
+        tokens = round(high) + 1
+    if problem == "long answer":
+        output = 201
+    client = FakeClient(Answer(text, "end_turn", HAIKU_45, tokens, output))
+    with pytest.raises(run_pilot.TrialError):
+        run_pilot.run(client, tmp_path, pilot_reports())
+    assert len(client.requests) == 1
+
+
+def test_the_pilot_can_never_pass_the_approved_amount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert run_pilot.PILOT_LIMIT == 2_690_000_000
+    monkeypatch.setattr(run_pilot, "PILOT_LIMIT", 1_000)
+    client = FakeClient(GOOD)
+    with pytest.raises(BudgetError):
+        run_pilot.run(client, tmp_path, pilot_reports())
+    assert client.requests == []
+
+
+def test_the_users_own_file_is_empty_and_never_replaced(tmp_path: Path) -> None:
+    (tmp_path / "reports").mkdir()
+    lines = ["group,company,url"]
+    for number in range(9):
+        lines.append(f"pilot,Company {number},https://example.com/{number}")
+    lines.append("practice,Other,https://example.com/x")
+    (tmp_path / "reports" / "reports.csv").write_text("\n".join(lines), encoding="utf-8")
+    chosen = pick_own_reports.pick(tmp_path)
+    assert chosen == pick_own_reports.pick(tmp_path)
+    assert len(chosen) == 3
+    path = tmp_path / "my_scores.csv"
+    pick_own_reports.write_empty_file(path, chosen)
+    rows = path.read_text(encoding="utf-8-sig").splitlines()
+    assert rows[0] == "company;link;my_score;my_reason"
+    assert len(rows) == 4
+    for row in rows[1:]:
+        assert row.endswith(";;")
+    with pytest.raises(FileExistsError):
+        pick_own_reports.write_empty_file(path, chosen)
 
 
 def test_the_made_up_date_is_before_all_cutoffs() -> None:

@@ -3,13 +3,15 @@
 import hashlib
 import json
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 SYSTEM_PROMPT = """\
 You score earnings press releases from US companies.
 
-Judge how the news in the report is likely to move the company's share price, compared \
-with the US stock market as a whole (the S&P 500), over the next 5 trading days.
+Judge how the company's share price is likely to move compared with the US stock market \
+as a whole (the S&P 500), from the first market open after the report was published to \
+the close of the 5th trading day, counting the opening day as day 1. Any price reaction \
+before that open is not included.
 
 Give a whole number from -10 to +10:
 -10 = very negative
