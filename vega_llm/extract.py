@@ -157,8 +157,8 @@ class PageReader(HTMLParser):
         return "".join(self.buffers[0])
 
 
-def extract_text(page: str) -> str:
-    """The visible text of a press release, one paragraph or table row per line."""
+def read_page(page: str) -> str:
+    """The visible text of any page, one paragraph or table row per line."""
     reader = PageReader()
     reader.feed(page)
     lines = []
@@ -171,7 +171,12 @@ def extract_text(page: str) -> str:
             continue
         for part in INLINE_BULLET.split(line):
             lines.append(part)
-    text = "\n".join(lines)
+    return "\n".join(lines)
+
+
+def extract_text(page: str) -> str:
+    """The visible text of a press release. A nearly empty page is refused."""
+    text = read_page(page)
     if len(split_sentences(text)) < MINIMUM_SENTENCES:
         raise ExtractionError(f"Fewer than {MINIMUM_SENTENCES} sentences of text")
     return text

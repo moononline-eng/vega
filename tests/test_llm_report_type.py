@@ -1,0 +1,115 @@
+"""Tests for telling full reports from short notices, with made-up filings only."""
+
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from vega_llm.filings import Filing
+from vega_llm.report_type import Classification, classify, find_period_end, first_full_reports
+
+FILED = date(2025, 4, 24)
+HEADING = "Three Months Ended | March 31, 2025 | March 31, 2024"
+STATEMENT = {
+    "revenue": "Total net revenues | $100 | $90",
+    "costs": "Cost of goods sold | 60 | 50",
+    "net income": "Net income | 40 | 40",
+    "earnings per share": "Diluted earnings per share | $1.10 | $1.00",
+}
+
+
+def report(without: str = "", heading: str = HEADING) -> str:
+    lines = [heading]
+    for part in STATEMENT:
+        if part != without:
+            lines.append(STATEMENT[part])
+    return "\n".join(lines)
+
+
+def test_an_income_statement_for_a_recent_quarter_is_a_full_report() -> None:
+    assert classify(["cover", report()], FILED) == Classification(True, (), date(2025, 3, 31))
+
+
+@pytest.mark.parametrize("part", list(STATEMENT))
+def test_each_part_is_needed(part: str) -> None:
+    result = classify([report(without=part)], FILED)
+    assert not result.is_full_report
+    assert result.missing == (part,)
+
+
+def test_the_same_words_in_sentences_are_not_enough() -> None:
+    text = (
+        "Results for the quarter ended March 31, 2025.\n"
+        "Total net revenues were 100 and cost of goods sold was 60.\n"
+        "Net income was 40 and diluted earnings per share were $1.10."
+    )
+    assert not classify([text], FILED).is_full_report
+
+
+def test_row_labels_without_numbers_are_not_enough() -> None:
+    text = report().replace("$1.10 | $1.00", "n/a | n/a")
+    assert classify([text], FILED).missing == ("earnings per share",)
+
+
+def test_the_parts_must_be_close_together_and_in_one_document() -> None:
+    filler = "Other row | 1\n" * 80
+    text = report(without="revenue")
+    assert not classify([STATEMENT["revenue"] + "\n" + filler + text], FILED).is_full_report
+    assert not classify([HEADING + "\n" + STATEMENT["revenue"], text], FILED).is_full_report
+
+
+@pytest.mark.parametrize("days, expected", [(75, True), (76, False)])
+def test_old_figures_shown_again_are_not_a_report(days: int, expected: bool) -> None:
+    # Found in Prudential's filing of 2025-01-15 with third-quarter figures.
+    result = classify([report()], date(2025, 3, 31) + timedelta(days=days))
+    assert result.is_full_report is expected
+
+
+def test_quarter_end_is_the_date_named_most_often() -> None:
+    # Found in Amcor's report: a footnote named a later date once.
+    text = (
+        "quarter ended December 31, 2024\nended December 31, 2023\n"
+        "Six Months Ended | December 31, | 2024\nfive trading days ended January 31, 2025"
+    )
+    assert find_period_end(text, date(2025, 2, 4)) == date(2024, 12, 31)
+    tie = "ended March 31, 2025 and ended March 31, 2024"
+    assert find_period_end(tie, FILED) == date(2025, 3, 31)
+    assert find_period_end("ending June 30, 2025, ended June 30, 2025", FILED) is None
+    assert find_period_end("ended February 30, 2025", FILED) is None
+
+
+def filing(number: int, form: str = "8-K") -> Filing:
+    accepted = datetime(2025, 1, number, tzinfo=timezone.utc)
+    return Filing(1, "Example", form, str(number), accepted)
+
+
+def test_first_full_report_of_each_quarter_counts() -> None:
+    first_quarter = Classification(True, (), date(2025, 3, 31))
+    notice = Classification(False, ("revenue",), date(2025, 3, 31))
+    near = Classification(True, (), date(2025, 4, 20))
+    next_quarter = Classification(True, (), date(2025, 4, 21))
+    classified = [
+        (filing(1), notice),
+        (filing(2, "8-K/A"), first_quarter),
+        (filing(3), first_quarter),
+        (filing(4), first_quarter),
+        (filing(5), near),
+        (filing(6), next_quarter),
+    ]
+    counted, set_aside = first_full_reports(classified)
+    assert counted == [filing(3), filing(6)]
+    assert set_aside == [filing(1), filing(2, "8-K/A"), filing(4), filing(5)]
+
+
+def test_later_filings_never_change_earlier_decisions() -> None:
+    notice = Classification(False, ("revenue",), None)
+    full = Classification(True, (), date(2025, 3, 31))
+    classified = [(filing(1), notice), (filing(2), full), (filing(3), full), (filing(4), notice)]
+    final, _ = first_full_reports(classified)
+    for length in range(len(classified) + 1):
+        counted, _ = first_full_reports(classified[:length])
+        assert counted == final[: len(counted)]
+        expected = []
+        for item in final:
+            if int(item.accession) <= length:
+                expected.append(item)
+        assert counted == expected

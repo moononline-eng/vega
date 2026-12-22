@@ -182,10 +182,10 @@ def find_press_release(documents: list[Document]) -> Document:
     return best
 
 
-def open_press_release(
+def open_filing(
     client: SecClient, filing: Filing, allow_locked_reports: bool = False
-) -> Document:
-    """Download a filing and return its press release. Locked reports are refused."""
+) -> list[Document]:
+    """Download a filing and return its documents. Locked reports are refused."""
     check_may_open(filing.accepted_at, allow_locked_reports)
     text = client.get(filing.text_url()).decode("utf-8", errors="replace")
     accepted, documents = parse_filing_text(text)
@@ -193,4 +193,21 @@ def open_press_release(
         raise FilingError(
             f"SEC gives two acceptance times: {filing.accepted_at} and {accepted}"
         )
-    return find_press_release(documents)
+    return documents
+
+
+def open_press_release(
+    client: SecClient, filing: Filing, allow_locked_reports: bool = False
+) -> Document:
+    """Download a filing and return its press release. Locked reports are refused."""
+    return find_press_release(open_filing(client, filing, allow_locked_reports))
+
+
+def readable_documents(documents: list[Document]) -> list[Document]:
+    """The form itself and all its 99.x exhibits that are web pages."""
+    readable = []
+    for document in documents:
+        is_wanted = document.kind == ORIGINAL_FORM or document.kind.startswith("EX-99")
+        if is_wanted and document.filename.lower().endswith((".htm", ".html")):
+            readable.append(document)
+    return readable
