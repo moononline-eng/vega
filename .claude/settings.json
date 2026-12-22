@@ -4,6 +4,8 @@
     "deny": [
       "Read(./.env)",
       "Edit(./.env)",
+      "Read(//**/.env)",
+      "Edit(//**/.env)",
       "Bash(*.env)",
       "Bash(*.env *)",
       "Bash(*.env\"*)",

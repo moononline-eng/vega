@@ -10,6 +10,14 @@ criterion, the final prompt and ONE model. None of them may change after results
 - **Main measure:** rank correlation between the score and that return, with a 95%
   interval that accounts for many reports sharing a date.
 - **Baselines:** Claude must beat BOTH VADER and our own word list.
+  Claude also sees the tables, which the baselines don't, so a win could partly come
+  from more information. The report must say so.
+
+## Which filings count
+- The first earnings filing (8-K, Item 2.02) of each quarter. Amended filings (8-K/A)
+  don't count, because the news was already public.
+- A filing less than 45 days after the last counted one is a follow-up and doesn't
+  count. Approved by the user on 2026-12-22.
 
 ## Three possible outcomes
 

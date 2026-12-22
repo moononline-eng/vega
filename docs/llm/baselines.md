@@ -7,6 +7,12 @@ report was opened or scored.
 - Both read exactly the same sentences (`vega_llm/sentences.py`).
 - Table rows are left out, and so are pieces with fewer than 5 words.
 
+## Claude gets more information than the baselines
+Claude reads the whole report, tables included. The baselines read only sentences. A
+win for Claude could therefore partly come from having more information, not from
+understanding the text better. The real test can't separate the two, so its report
+must say this next to the comparison.
+
 ## A. VADER
 A published word list and rule set by C.J. Hutto and Eric Gilbert (2014). Its word list
 is used unchanged.
