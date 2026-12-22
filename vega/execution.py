@@ -13,7 +13,18 @@ from vega.strategy import Signal
 
 BUY = "buy"
 SELL = "sell"
+SIGNAL = "signal"
+FINAL_SALE = "final sale"
+
+# An all-in purchase can miss zero by a tiny rounding error. This is the largest
+# error treated as zero, as a share of the cash: 0.000001 dollars per million.
+ROUNDING_SHARE = 1e-12
+
 DAYS_PER_YEAR = 365
+
+
+class SafetyError(Exception):
+    """A trade would have borrowed money or sold shares that are not owned."""
 
 
 @dataclass(frozen=True)
@@ -27,10 +38,11 @@ class Order:
 
 @dataclass(frozen=True)
 class Trade:
-    signal_day: date
+    signal_day: date | None  # None for the final sale
     trade_day: date
     side: str
-    market_price: float  # the open, before the spread
+    reason: str  # SIGNAL or FINAL_SALE
+    market_price: float  # the open, or the close for the final sale
     fill_price: float  # the price paid or received, after the spread
     shares: float
     value: float  # shares * fill_price, before the fee
@@ -43,7 +55,7 @@ class Trade:
 class SkippedOrder:
     """An order that was wanted but could not be done."""
 
-    signal_day: date
+    signal_day: date | None  # None for the final sale
     trade_day: date
     side: str
     reason: str
@@ -97,7 +109,9 @@ def execute_order(
     if order.signal == Signal.HOLD and portfolio.shares == 0:
         _buy_all_in(portfolio, order, open_price, costs)
     elif order.signal == Signal.CASH and portfolio.shares > 0:
-        _sell_everything(portfolio, order, open_price, costs)
+        _sell_everything(
+            portfolio, open_price, costs, order.trade_day, order.signal_day, SIGNAL
+        )
 
 
 def add_interest(
@@ -118,6 +132,80 @@ def add_interest(
     return interest
 
 
+def close_position(
+    portfolio: Portfolio, day: date, close_price: float, costs: Costs
+) -> None:
+    """Sell everything at the last close. Does nothing without shares.
+
+    The strategy did not decide this sale, so it has no signal day and is
+    labelled as a final sale.
+    """
+    if portfolio.shares > 0:
+        _sell_everything(portfolio, close_price, costs, day, None, FINAL_SALE)
+
+
+def buy(
+    portfolio: Portfolio,
+    shares: float,
+    market_price: float,
+    costs: Costs,
+    trade_day: date,
+    signal_day: date | None,
+    reason: str,
+) -> None:
+    """Buy shares. Refuse if the price plus all costs is more than the cash."""
+    _check_shares_and_price(shares, market_price)
+    fill_price = _buy_price(market_price, costs)
+    value = shares * fill_price
+    fee = brokerage_fee(value, costs)
+    cash_after = portfolio.cash - value - fee
+    rounding = portfolio.cash * ROUNDING_SHARE
+    if cash_after < -rounding:
+        raise SafetyError(
+            f"Purchase refused on {trade_day}: it costs {value + fee:.2f} "
+            f"but only {portfolio.cash:.2f} is available"
+        )
+    # Turn a rounding error, on either side of zero, into exactly zero.
+    if cash_after < rounding:
+        cash_after = 0.0
+
+    portfolio.cash = cash_after
+    portfolio.shares += shares
+    _record_trade(
+        portfolio, BUY, market_price, fill_price, shares, fee, trade_day, signal_day, reason
+    )
+
+
+def sell(
+    portfolio: Portfolio,
+    shares: float,
+    market_price: float,
+    costs: Costs,
+    trade_day: date,
+    signal_day: date | None,
+    reason: str,
+) -> None:
+    """Sell shares. Refuse to sell more than is owned (no short selling)."""
+    _check_shares_and_price(shares, market_price)
+    if shares > portfolio.shares:
+        raise SafetyError(
+            f"Sale refused on {trade_day}: {shares} shares, "
+            f"but only {portfolio.shares} are owned"
+        )
+    fill_price = _sell_price(market_price, costs)
+    value = shares * fill_price
+    fee = brokerage_fee(value, costs)
+    cash_after = portfolio.cash + value - fee
+    if cash_after < 0:
+        raise SafetyError(f"Sale refused on {trade_day}: it does not cover the fee")
+
+    portfolio.cash = cash_after
+    portfolio.shares -= shares
+    _record_trade(
+        portfolio, SELL, market_price, fill_price, shares, fee, trade_day, signal_day, reason
+    )
+
+
 def _buy_all_in(
     portfolio: Portfolio, order: Order, open_price: float, costs: Costs
 ) -> None:
@@ -127,63 +215,74 @@ def _buy_all_in(
     value_with_minimum_fee = portfolio.cash - costs.minimum_fee_usd
     value = min(value_with_percentage_fee, value_with_minimum_fee)
     if value <= 0:
-        _skip(portfolio, order, BUY, f"cash {portfolio.cash:.2f} does not cover the fee")
+        reason = f"cash {portfolio.cash:.2f} does not cover the fee"
+        _skip(portfolio, order.signal_day, order.trade_day, BUY, reason)
         return
-
-    # Half the spread is paid when buying, the other half when selling.
-    fill_price = open_price * (1 + costs.spread_rate / 2)
-    shares = value / fill_price
-    fee = brokerage_fee(value, costs)
-    # All cash is spent by design. Setting exactly 0 removes any tiny rounding
-    # error, which could otherwise leave cash just below zero.
-    portfolio.cash = 0.0
-    portfolio.shares = shares
-    _record_trade(portfolio, order, BUY, open_price, fill_price, shares, fee)
+    shares = value / _buy_price(open_price, costs)
+    buy(portfolio, shares, open_price, costs, order.trade_day, order.signal_day, SIGNAL)
 
 
 def _sell_everything(
-    portfolio: Portfolio, order: Order, open_price: float, costs: Costs
+    portfolio: Portfolio,
+    market_price: float,
+    costs: Costs,
+    trade_day: date,
+    signal_day: date | None,
+    reason: str,
 ) -> None:
-    shares = portfolio.shares
-    fill_price = open_price * (1 - costs.spread_rate / 2)
-    value = shares * fill_price
-    fee = brokerage_fee(value, costs)
-    cash_after = portfolio.cash + value - fee
-    if cash_after < 0:
-        _skip(portfolio, order, SELL, f"sale value {value:.2f} does not cover the fee")
+    value = portfolio.shares * _sell_price(market_price, costs)
+    if portfolio.cash + value - brokerage_fee(value, costs) < 0:
+        skip_reason = f"sale value {value:.2f} does not cover the fee"
+        _skip(portfolio, signal_day, trade_day, SELL, skip_reason)
         return
+    sell(portfolio, portfolio.shares, market_price, costs, trade_day, signal_day, reason)
 
-    portfolio.cash = cash_after
-    portfolio.shares = 0.0
-    _record_trade(portfolio, order, SELL, open_price, fill_price, shares, fee)
+
+def _buy_price(market_price: float, costs: Costs) -> float:
+    """Half the spread is paid when buying, the other half when selling."""
+    return market_price * (1 + costs.spread_rate / 2)
+
+
+def _sell_price(market_price: float, costs: Costs) -> float:
+    return market_price * (1 - costs.spread_rate / 2)
+
+
+def _check_shares_and_price(shares: float, market_price: float) -> None:
+    if not math.isfinite(shares) or shares <= 0:
+        raise ValueError(f"Bad number of shares: {shares}")
+    if not math.isfinite(market_price) or market_price <= 0:
+        raise ValueError(f"Bad market price: {market_price}")
 
 
 def _record_trade(
     portfolio: Portfolio,
-    order: Order,
     side: str,
-    open_price: float,
+    market_price: float,
     fill_price: float,
     shares: float,
     fee: float,
+    trade_day: date,
+    signal_day: date | None,
+    reason: str,
 ) -> None:
     portfolio.trades.append(
         Trade(
-            signal_day=order.signal_day,
-            trade_day=order.trade_day,
+            signal_day=signal_day,
+            trade_day=trade_day,
             side=side,
-            market_price=open_price,
+            reason=reason,
+            market_price=market_price,
             fill_price=fill_price,
             shares=shares,
             value=shares * fill_price,
             fee=fee,
-            spread_cost=shares * abs(fill_price - open_price),
+            spread_cost=shares * abs(fill_price - market_price),
             cash_after=portfolio.cash,
         )
     )
 
 
-def _skip(portfolio: Portfolio, order: Order, side: str, reason: str) -> None:
-    portfolio.skipped_orders.append(
-        SkippedOrder(order.signal_day, order.trade_day, side, reason)
-    )
+def _skip(
+    portfolio: Portfolio, signal_day: date | None, trade_day: date, side: str, reason: str
+) -> None:
+    portfolio.skipped_orders.append(SkippedOrder(signal_day, trade_day, side, reason))

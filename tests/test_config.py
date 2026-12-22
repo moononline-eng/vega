@@ -25,6 +25,7 @@ def test_project_config_has_the_approved_values() -> None:
     config = load_config(PROJECT_CONFIG)
 
     assert config.main_capital_sek == 10000.0
+    assert config.small_capital_sek == 1000.0
     assert config.comparison_capital_sek == 100000.0
     assert config.brokerage_rate == 0.001
     assert config.minimum_fee_usd == 1.0
@@ -77,6 +78,7 @@ def test_missing_file_is_rejected(tmp_path: Path) -> None:
         ("main_sek = 10000.0", "main_sek = nan", "must be finite"),
         ("main_sek = 10000.0", "main_sek = inf", "must be finite"),
         ("main_sek = 10000.0", "main_sek = 0.0", "must be above 0"),
+        ("small_sek = 1000.0", "small_sek = 0.0", "must be above 0"),
         ("comparison_sek = 100000.0", "comparison_sek = -1.0", "must be above 0"),
         ("brokerage_rate = 0.001", "brokerage_rate = -0.001", "at least 0"),
         ("spread_rate = 0.0002", "spread_rate = 1.0", "below 1"),

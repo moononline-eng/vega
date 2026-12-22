@@ -84,8 +84,8 @@ Data from 2022 onward is locked, so there is one honest final test.
 - In the locked test, pre-2022 prices only warm up the 200-day average. Both
   portfolios start on the first trading day of 2022. The decision for that day's
   open uses the last close of 2021, so there is no look-ahead.
-- The success criterion is written down before any strategy result is seen.
-  Choosing it afterwards would let the results influence it.
+- The success criterion is in `docs/evaluation.md`, written down before any
+  strategy result was seen. Choosing it afterwards would let the results influence it.
 
 The test is not fully blind: the user and the coding agent both know roughly how
 markets behaved after 2021.
@@ -148,15 +148,52 @@ using knowledge it did not have.
 
 All large moves are unreviewed until the user says otherwise.
 
+## Safety
+
+### Permanent rules
+- Only use money that is in the account. No margin, loans or credit, in any
+  currency. Cash never goes below zero, including all costs.
+- No short selling, options, futures, certificates or leveraged ETFs.
+- Vega never deposits or transfers money. Only the user does that.
+
+Reason: without borrowing or short selling, Vega cannot lose more than the money
+in its account.
+
+`execution.py` enforces the first two in the backtest. A purchase that costs more
+than the cash, fees included, or a sale larger than the holding is refused with a
+`SafetyError` that stops the run. The checks are in the only two functions that
+change the holdings, so no order can go around them.
+
+### Planned for live trading (not built)
+- Require a cash account. Refuse to start if borrowing is possible or cannot be
+  ruled out.
+- Buy only with limit orders that fit within settled cash, fees included.
+- At most 50% of the user's total money goes to Vega. The rest stays outside its
+  account and never tops it up after losses.
+- Alert the user if the account falls 20% from its starting value. At 40%, sell
+  everything, stop trading and wait for the user's decision.
+- **The 40% stop is not a guarantee.** Prices can drop overnight, when no sale is
+  possible, so the real loss can be larger than 40%.
+- Live trading may require whole shares. A 1,000 SEK account might then be unable
+  to buy even one share, or have to leave much of its money in cash.
+
+**The backtest does not include the 40% stop.** The report will say so. The stop
+measures the fall from the starting value, while max drawdown measures the fall
+from the highest value so far, so the two are not the same number.
+
 ## Runs
 
 | Run | Capital | Costs | Purpose |
 |---|---|---|---|
 | Main | 10,000 SEK | Normal | The result |
+| Small account | 1,000 SEK | Normal | How much is lost to costs at the planned size of the first live test |
 | Larger account | 100,000 SEK | Normal | How much the minimum fee hurts a small account |
 | Double costs | 10,000 SEK | All four doubled | How sensitive the result is to costs |
 
-The last two are robustness checks, not tuning. They are logged in
+The first live test uses 1,000 SEK to test the software, not profitability. The
+minimum fee weighs heavily there: $1 on a trade of about $100 is about 1%.
+
+The last three are robustness checks, not tuning. They are logged in
 `docs/experiments.md` and never used to change the strategy.
 
 ## Environment

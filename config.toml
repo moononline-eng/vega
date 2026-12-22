@@ -5,6 +5,7 @@
 
 [capital]
 main_sek = 10000.0          # main result
+small_sek = 1000.0          # extra run: planned size of the first live test
 comparison_sek = 100000.0   # extra run: shows the effect of the minimum fee
 
 [costs]

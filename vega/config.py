@@ -16,6 +16,7 @@ class ConfigError(Exception):
 @dataclass(frozen=True)
 class Config:
     main_capital_sek: float
+    small_capital_sek: float
     comparison_capital_sek: float
     brokerage_rate: float
     minimum_fee_usd: float
@@ -34,7 +35,7 @@ class Config:
 # Every setting that must exist. Anything else in the file is an error,
 # so a misspelled name can never be silently ignored.
 EXPECTED_SETTINGS: dict[str, list[str]] = {
-    "capital": ["main_sek", "comparison_sek"],
+    "capital": ["main_sek", "small_sek", "comparison_sek"],
     "costs": [
         "brokerage_rate",
         "minimum_fee_usd",
@@ -63,6 +64,7 @@ def load_config(path: Path) -> Config:
 
     config = Config(
         main_capital_sek=_read_number(raw, "capital", "main_sek"),
+        small_capital_sek=_read_number(raw, "capital", "small_sek"),
         comparison_capital_sek=_read_number(raw, "capital", "comparison_sek"),
         brokerage_rate=_read_number(raw, "costs", "brokerage_rate"),
         minimum_fee_usd=_read_number(raw, "costs", "minimum_fee_usd"),
@@ -142,6 +144,8 @@ def _check_values(config: Config) -> None:
     """Check that every value makes sense."""
     if config.main_capital_sek <= 0:
         raise ConfigError("capital.main_sek must be above 0")
+    if config.small_capital_sek <= 0:
+        raise ConfigError("capital.small_sek must be above 0")
     if config.comparison_capital_sek <= 0:
         raise ConfigError("capital.comparison_sek must be above 0")
 

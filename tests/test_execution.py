@@ -10,12 +10,18 @@ from vega.config import load_config
 from vega.costs import Costs, brokerage_fee, costs_from_config, multiply_costs
 from vega.execution import (
     BUY,
+    FINAL_SALE,
     SELL,
+    SIGNAL,
     Order,
     Portfolio,
+    SafetyError,
     add_interest,
+    buy,
+    close_position,
     execute_order,
     plan_orders,
+    sell,
 )
 from vega.strategy import Signal
 
@@ -62,26 +68,27 @@ def test_trade_list_of_the_example() -> None:
     portfolio = Portfolio(cash=1000.0)
     execute_order(portfolio, BUY_ORDER, 100.0, COSTS)
     execute_order(portfolio, SELL_ORDER, 110.0, COSTS)
-    buy, sell = portfolio.trades
+    purchase, sale = portfolio.trades
 
-    assert (buy.signal_day, buy.trade_day, buy.side) == (THURSDAY, FRIDAY, BUY)
-    assert buy.market_price == 100.0
-    assert buy.fill_price == pytest.approx(100.01)
-    assert buy.value == pytest.approx(999.0)
-    assert buy.fee == 1.0
+    assert (purchase.signal_day, purchase.trade_day, purchase.side) == (THURSDAY, FRIDAY, BUY)
+    assert purchase.market_price == 100.0
+    assert purchase.fill_price == pytest.approx(100.01)
+    assert purchase.value == pytest.approx(999.0)
+    assert purchase.fee == 1.0
     # 9.989001 shares * 0.01
-    assert buy.spread_cost == pytest.approx(0.09989001)
-    assert buy.cash_after == 0.0
+    assert purchase.spread_cost == pytest.approx(0.09989001)
+    assert purchase.cash_after == 0.0
+    assert (purchase.reason, sale.reason) == (SIGNAL, SIGNAL)
 
-    assert (sell.signal_day, sell.trade_day, sell.side) == (FRIDAY, MONDAY, SELL)
-    assert sell.market_price == 110.0
-    assert sell.fill_price == pytest.approx(109.989)
-    assert sell.shares == buy.shares
-    assert sell.value == pytest.approx(1098.680232, abs=0.00001)
-    assert sell.fee == pytest.approx(1.09868, abs=0.00001)
+    assert (sale.signal_day, sale.trade_day, sale.side) == (FRIDAY, MONDAY, SELL)
+    assert sale.market_price == 110.0
+    assert sale.fill_price == pytest.approx(109.989)
+    assert sale.shares == purchase.shares
+    assert sale.value == pytest.approx(1098.680232, abs=0.00001)
+    assert sale.fee == pytest.approx(1.09868, abs=0.00001)
     # 9.989001 shares * 0.011
-    assert sell.spread_cost == pytest.approx(0.109879, abs=0.00001)
-    assert sell.cash_after == portfolio.cash
+    assert sale.spread_cost == pytest.approx(0.109879, abs=0.00001)
+    assert sale.cash_after == portfolio.cash
     assert portfolio.skipped_orders == []
 
 
@@ -164,6 +171,91 @@ def test_sale_worth_less_than_the_fee_is_skipped_and_logged() -> None:
     assert portfolio.trades == []
     assert len(portfolio.skipped_orders) == 1
     assert portfolio.skipped_orders[0].side == SELL
+
+
+# --- Safety: no borrowing and no short selling ---
+
+
+def test_purchase_costing_more_than_the_cash_is_refused() -> None:
+    # 10 shares at 100.01 cost 1000.10, plus a fee of 1.0001 = 1001.1001
+    portfolio = Portfolio(cash=1001.10)
+    with pytest.raises(SafetyError, match="Purchase refused"):
+        buy(portfolio, 10.0, 100.0, COSTS, FRIDAY, THURSDAY, SIGNAL)
+    assert portfolio == Portfolio(cash=1001.10)
+
+
+def test_purchase_within_the_cash_is_accepted() -> None:
+    portfolio = Portfolio(cash=1001.11)
+    buy(portfolio, 10.0, 100.0, COSTS, FRIDAY, THURSDAY, SIGNAL)
+    assert portfolio.shares == 10.0
+    assert portfolio.cash == pytest.approx(0.0099)
+
+
+def test_purchase_covered_by_cash_only_without_the_fee_is_refused() -> None:
+    portfolio = Portfolio(cash=1000.10)
+    with pytest.raises(SafetyError, match="Purchase refused"):
+        buy(portfolio, 10.0, 100.0, COSTS, FRIDAY, THURSDAY, SIGNAL)
+    assert portfolio == Portfolio(cash=1000.10)
+
+
+def test_sale_larger_than_the_holding_is_refused() -> None:
+    portfolio = Portfolio(cash=50.0, shares=10.0)
+    with pytest.raises(SafetyError, match="Sale refused"):
+        sell(portfolio, 10.000001, 100.0, COSTS, FRIDAY, THURSDAY, SIGNAL)
+    assert portfolio == Portfolio(cash=50.0, shares=10.0)
+
+
+def test_sale_without_a_holding_is_refused() -> None:
+    portfolio = Portfolio(cash=1000.0)
+    with pytest.raises(SafetyError, match="Sale refused"):
+        sell(portfolio, 1.0, 100.0, COSTS, FRIDAY, THURSDAY, SIGNAL)
+    assert portfolio == Portfolio(cash=1000.0)
+
+
+def test_sale_of_exactly_the_holding_is_accepted() -> None:
+    # 10 * 99.99 = 999.90, minus the minimum fee of 1
+    portfolio = Portfolio(cash=0.0, shares=10.0)
+    sell(portfolio, 10.0, 100.0, COSTS, FRIDAY, THURSDAY, SIGNAL)
+    assert portfolio.shares == 0.0
+    assert portfolio.cash == pytest.approx(998.90)
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+def test_bad_number_of_shares_is_refused(bad: float) -> None:
+    portfolio = Portfolio(cash=1000.0, shares=10.0)
+    with pytest.raises(ValueError, match="Bad number of shares"):
+        buy(portfolio, bad, 100.0, COSTS, FRIDAY, THURSDAY, SIGNAL)
+    with pytest.raises(ValueError, match="Bad number of shares"):
+        sell(portfolio, bad, 100.0, COSTS, FRIDAY, THURSDAY, SIGNAL)
+    assert portfolio == Portfolio(cash=1000.0, shares=10.0)
+
+
+# --- Final sale ---
+
+
+def test_final_sale_pays_costs_and_is_labelled() -> None:
+    portfolio = Portfolio(cash=0.0, shares=10.0)
+    close_position(portfolio, FRIDAY, 100.0, COSTS)
+    trade = portfolio.trades[0]
+    assert (trade.side, trade.reason) == (SELL, FINAL_SALE)
+    assert (trade.signal_day, trade.trade_day) == (None, FRIDAY)
+    assert portfolio.shares == 0.0
+    assert portfolio.cash == pytest.approx(998.90)
+
+
+def test_final_sale_without_shares_does_nothing() -> None:
+    portfolio = Portfolio(cash=1000.0)
+    close_position(portfolio, FRIDAY, 100.0, COSTS)
+    assert portfolio == Portfolio(cash=1000.0)
+
+
+def test_final_sale_worth_less_than_the_fee_is_skipped_and_logged() -> None:
+    portfolio = Portfolio(cash=0.0, shares=0.005)
+    close_position(portfolio, FRIDAY, 100.0, COSTS)
+    assert portfolio.shares == 0.005
+    assert portfolio.trades == []
+    assert len(portfolio.skipped_orders) == 1
+    assert portfolio.skipped_orders[0].signal_day is None
 
 
 # --- No change means no trade ---

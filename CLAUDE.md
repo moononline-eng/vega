@@ -38,14 +38,23 @@ buy-and-hold of the same instrument.
 - **Output:** total and yearly return, Sharpe ratio, max drawdown, number of
   trades, total costs, a trade list as CSV, and a chart of strategy vs
   buy-and-hold.
-- **Runs:** the main result uses 10,000 SEK. Two robustness checks: one run
-  with 100,000 SEK, and one with 10,000 SEK and all costs doubled (brokerage
-  fee, minimum fee, spread, exchange fee). They are not tuning. Log all of them
+- **Runs:** the main result uses 10,000 SEK. Three robustness checks: 1,000 SEK
+  (report how much is lost to costs), 100,000 SEK, and 10,000 SEK with all costs
+  doubled (brokerage fee, minimum fee, spread, exchange fee). They are not tuning. Log all of them
   in `docs/experiments.md` and never use them to change the strategy.
 
 ## Out of scope (do not build or stub)
 Broker connections, logins, live or paper orders, LLM calls, web UI, database,
 parameter optimization.
+
+## Safety: permanent rules
+- Only use money that is in the account. No margin, loans, or credit, in any
+  currency. Cash never goes below zero, including all costs.
+- No short selling, options, futures, certificates, or leveraged ETFs.
+- Never deposit or transfer money. Only the user does that.
+
+Later safety rules for live trading are in `docs/architecture.md`. Do not build
+them yet.
 
 ## Correctness rules
 - No look-ahead: a signal from day T's close trades at day T+1's open at the
@@ -57,11 +66,12 @@ parameter optimization.
   Never join two adjusted downloads.
 - In the locked test, pre-2022 data only warms up the 200-day average. Both
   portfolios start on the first trading day of 2022.
-- Before the locked test is run, write the user's success criterion in
-  `docs/evaluation.md`. Ask the user for it; never choose it.
-- **Do not run the strategy on real data until the user has given the success
-  criterion.** Remind the user before step 5 of the build order. Tests with
-  small made-up price series are fine.
+- The user's success criterion is in `docs/evaluation.md`. **It must not change
+  after any strategy result is shown.** If the locked test fails, we do not trade
+  this strategy.
+- **Do not run the strategy on real data in step 5 or 6.** The first real run is
+  in step 7, when metrics are tested and the user has finished reviewing the
+  large price moves. Tests with small made-up price series are fine.
 - Log every strategy variant tried in `docs/experiments.md`, including failures.
 - Never tune parameters to improve results. If a result looks surprisingly
   good, assume a bug and investigate.
@@ -112,8 +122,9 @@ Build order:
 3. Strategy: 200-day signal
 4. Execution: fees, spread, cash interest, trade list
 5. Backtest loop: strategy and buy-and-hold through the same code
-   (first remind the user about the success criterion). Flag every trade made on
+   (made-up prices only). Flag every trade made on
    a day where the raw open equals the previous raw close, or that is on the
    large-move list, and report how many there were.
 6. Currency and metrics
-7. Report: summary, CSV, chart, three trades to check, known weaknesses
+7. Report: summary, CSV, chart, three trades to check, known weaknesses. State
+   that the backtest does not include the planned 40% stop.
