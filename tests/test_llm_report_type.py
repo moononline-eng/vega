@@ -57,24 +57,59 @@ def test_the_parts_must_be_close_together_and_in_one_document() -> None:
     assert not classify([HEADING + "\n" + STATEMENT["revenue"], text], FILED).is_full_report
 
 
+def test_percentage_changes_are_not_amounts() -> None:
+    # Found in Kenvue's preliminary figures of 2025-07-14.
+    changed = report().replace("$100 | $90", "(4.0)% | 3.1 %")
+    assert classify([changed], FILED).missing == ("revenue",)
+
+
 @pytest.mark.parametrize("days, expected", [(75, True), (76, False)])
 def test_old_figures_shown_again_are_not_a_report(days: int, expected: bool) -> None:
     # Found in Prudential's filing of 2025-01-15 with third-quarter figures.
-    result = classify([report()], date(2025, 3, 31) + timedelta(days=days))
+    text = report() + "\nAs of March 31, 2025 and as of March 31, 2025"
+    result = classify([text], date(2025, 3, 31) + timedelta(days=days))
     assert result.is_full_report is expected
+    assert result.missing == (() if expected else ("recent quarter",))
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Three Months Ended | March 31, | 2025", date(2025, 3, 31)),
+        ("Three Months Ended 31 March 2025", date(2025, 3, 31)),
+        ("Three Months Ended March 31,\n($ in millions) | 2024 | 2025", date(2025, 3, 31)),
+        ("quarter ended February 28, and", date(2025, 2, 28)),
+        ("named once and long ago: ended December 31, 2024", None),
+        ("ended March 31, 2025 and ended March 31, 2024", date(2025, 3, 31)),
+        ("at April 20, 2025, ended March 29, 2025", date(2025, 3, 29)),
+        ("April 24, 2025 - April 24, 2025 - ended March 31, 2025", date(2025, 3, 31)),
+        ("ended February 30, 2025", None),
+        ("ending June 30, 2025", None),
+        ("First Quarter of 2025. See the annual report of January 3, 2025", None),
+    ],
+)
+def test_quarter_end_in_every_way_it_is_written(text: str, expected: date | None) -> None:
+    assert find_period_end(text, FILED) == expected
+
+
+def test_a_date_without_a_year_can_be_last_year() -> None:
+    text = "Three Months Ended December 31,"
+    assert find_period_end(text, date(2025, 1, 23)) == date(2024, 12, 31)
 
 
 def test_quarter_end_is_the_date_named_most_often() -> None:
     # Found in Amcor's report: a footnote named a later date once.
     text = (
         "quarter ended December 31, 2024\nended December 31, 2023\n"
-        "Six Months Ended | December 31, | 2024\nfive trading days ended January 31, 2025"
+        "Six Months Ended | December 31, | 2024\nfive trading days ended January 28, 2025"
     )
     assert find_period_end(text, date(2025, 2, 4)) == date(2024, 12, 31)
-    tie = "ended March 31, 2025 and ended March 31, 2024"
-    assert find_period_end(tie, FILED) == date(2025, 3, 31)
-    assert find_period_end("ending June 30, 2025, ended June 30, 2025", FILED) is None
-    assert find_period_end("ended February 30, 2025", FILED) is None
+
+
+def test_a_report_without_dates_still_counts() -> None:
+    # Found in Trimble's report, which only says "First Quarter of 2025".
+    result = classify([report(heading="First Quarter of | 2025 | 2024")], FILED)
+    assert result == Classification(True, (), None)
 
 
 def filing(number: int, form: str = "8-K") -> Filing:
@@ -98,6 +133,18 @@ def test_first_full_report_of_each_quarter_counts() -> None:
     counted, set_aside = first_full_reports(classified)
     assert counted == [filing(3), filing(6)]
     assert set_aside == [filing(1), filing(2, "8-K/A"), filing(4), filing(5)]
+
+
+def test_reports_without_a_known_quarter_use_the_time_between_them() -> None:
+    known = Classification(True, (), date(2025, 3, 31))
+    unknown = Classification(True, (), None)
+    start = datetime(2025, 5, 1, tzinfo=timezone.utc)
+    filings = []
+    for days in (0, 44, 45):
+        filings.append(Filing(1, "Example", "8-K", str(days), start + timedelta(days=days)))
+    classified = [(filings[0], known), (filings[1], unknown), (filings[2], unknown)]
+    counted, _ = first_full_reports(classified)
+    assert counted == [filings[0], filings[2]]
 
 
 def test_later_filings_never_change_earlier_decisions() -> None:
