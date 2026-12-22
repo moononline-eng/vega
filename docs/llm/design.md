@@ -107,6 +107,22 @@ made-up report is almost only numbers, with 2.0 characters per token. The 20 rea
 have 3.5 with Haiku 4.5 and 2.6 with Haiku 5.5, so the pilot should cost about $0.65 + $0.09,
 less than estimated. The trial is now compared with the exact count, within 5%.
 
+## Pilot result (2026-12-22), without scores
+Prompt version 2. The scores and how much they vary are held back until the user has
+scored 3 reports.
+
+| | Haiku 4.5 | Haiku 5.5 |
+|---|---|---|
+| Calls: 1 trial, 3 tricks, 20 reports x 3 | 64 | 64 |
+| Invalid answers | 0 | 0 |
+| Fooled by a trick | 0 of 3 | 0 of 3 |
+| Reasons longer than the 40 words asked for | 35 | 29 |
+| Real cost | $0.6446 | $0.0868 |
+| Full test, new estimate | $33, batch $16.50 | $1.65, batch $0.82 |
+
+Total $0.7314 of the $5. The new estimate uses the measured tokens per character and
+answer lengths. Three tricks, each tried once, don't prove that a model can't be fooled.
+
 **Why a report costs about 20% more in the full test:** the estimate uses a longer average
 report, 39,844 characters instead of 33,531. The pilot is only 20 reports, and few of them
 are very long. The larger group has one of 230,250 characters; without it the average is
