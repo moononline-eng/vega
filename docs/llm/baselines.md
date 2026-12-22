@@ -23,6 +23,11 @@ is used unchanged.
   long ones whatever they say. So each sentence is scored separately, and the report's
   score is the plain average of all sentence scores, neutral sentences included.
 
+- **Package:** `vaderSentiment` 3.3.2. Its word list is the same as in the official
+  repository, apart from one line break at the end, and a hash check refuses any other.
+  The newest code in the repository has small rule changes that are not released yet, so
+  the released version is used.
+
 **Weaknesses**
 - Made for social media, not finance. It can see "share" or "interest" as positive.
 - A long report with much neutral text gets a score near 0.
@@ -51,7 +56,21 @@ Words are in `vega_llm/words/`, one exact form per line.
   VADER, next to what "always neutral" would get. If most sentences are neutral, that
   simple answer scores high, so beating it is the real test.
 
-**Weaknesses**
+## How agreement is measured
+Written and committed on 2026-12-22 before any agreement was calculated.
+
+- **Our list:** more positive than negative words is positive, more negative is negative,
+  and equally many or none is neutral.
+- **VADER:** positive from +0.05, negative from -0.05, otherwise neutral. These are the
+  limits its authors recommend.
+- **Always neutral:** calls every sentence neutral.
+- **Per label:** of the sentences the user gave a label, how many got the same one.
+- **Uncertainty:** 95% Wilson interval for each share. The difference between two methods
+  is measured on the same sentences, with 10,000 random redraws and a fixed seed.
+- Five sentences come from each report and resemble each other, so the true uncertainty
+  is somewhat larger than the intervals show.
+
+**Weaknesses of our list**
 - It counts words, not meaning. "Expenses declined" is good news but counts as negative.
 - Words such as "record" and "raised" also have neutral uses ("record date").
 - Legal text about risks is negative in almost every report.
