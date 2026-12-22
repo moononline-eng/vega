@@ -51,3 +51,24 @@ or changes them before the test is run.
 11. **Which reports:** filings in the lists saved on 2026-12-22 whose 5 trading days had
     passed by then, chosen by the locked full-report rule. Later filings are not added.
 12. **One run:** the test is run once, with one model.
+
+## What the trial and the simulations showed (2026-12-23)
+- **Simulations:** see `docs/llm/simulation.md`.
+- **Trial:** prices and dates of the 20 pilot reports were checked with `check_prices.py`.
+  19 had complete prices. Electronic Arts no longer has a ticker, so Yahoo has no prices.
+  No correlation was calculated. No dividend or split fell inside a period, so those have
+  only been tested with made-up prices.
+- **Delisted companies are mostly missing, not "sold at the last close".** Rule 9 needs prices
+  that Yahoo removes. By SEC's list of current tickers, 15 of 500 companies (39 of about 2,641
+  reports, 1.5%) may be missing for Haiku 4.5, and 8 companies (7 of about 973, 0.7%) for
+  Haiku 5.5. The list differs from SEC's page for some of them, so this is a guide. Many of
+  these companies were probably bought, so the missing reports are not random.
+- **New company numbers:** ExxonMobil and Sysco have new parent companies with new SEC
+  numbers. Reports under a new number are not in the saved lists and are not looked up.
+- The result names every company with fewer counted reports than is most common.
+- **Tickers** come from SEC by company number, so a ticker that another company has taken over
+  is not used by mistake.
+- **Batches:** the test uses the batch service at half price. Requests that get no answer are
+  sent at most 3 times. Invalid answers are never sent again.
+- **Start:** `run_real_test.py` refuses to run until the user's choice of model and limit is
+  written in it, and refuses to run a second time.

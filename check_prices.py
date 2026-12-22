@@ -59,8 +59,24 @@ def main() -> None:
         print(f"{report.company.name} | {local:%a %Y-%m-%d %H:%M} | {window.close_before} | "
               f"{window.days[0]} | {window.days[-1]} | {result}")
 
+    dividends = 0
+    splits = 0
+    usable = []
+    for index in range(len(reports)):
+        history = histories[reports[index].company.cik]
+        if outcomes[index].missing is not None or history is None:
+            continue
+        usable.append(index)
+        window = outcomes[index].window
+        for day in history.dividends:
+            dividends += window.close_before < day <= window.days[-1]
+        for day in history.splits:
+            splits += window.close_before < day <= window.days[-1]
+    print(f"\nWith returns: {len(usable)} of {len(reports)}. Dividends inside the periods: "
+          f"{dividends}, splits: {splits}")
+
     print(f"\n{SHOWN} reports to check by hand, seed {SEED}")
-    for index in sorted(random.Random(SEED).sample(range(len(reports)), SHOWN)):
+    for index in sorted(random.Random(SEED).sample(usable, SHOWN)):
         report = reports[index]
         outcome = outcomes[index]
         window = outcome.window

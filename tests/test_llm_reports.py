@@ -356,3 +356,11 @@ def test_smallest_detectable_correlation() -> None:
     assert smallest_detectable_correlation(2126, 0.5) == smallest_detectable_correlation(1063)
     with pytest.raises(ValueError):
         smallest_detectable_correlation(3)
+
+
+def test_a_hidden_comment_after_a_ticker_is_not_part_of_it() -> None:
+    page = WIKI
+    first = companies.parse_companies(page)[0]
+    commented = page.replace(first.ticker, f"{first.ticker} <!-- DO NOT CHANGE -->", 1)
+    assert commented != page
+    assert companies.parse_companies(commented)[0].ticker == first.ticker

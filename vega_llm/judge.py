@@ -4,6 +4,7 @@ The rules are in docs/llm/real_test.md and were committed before this code.
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -153,7 +154,9 @@ def effective_weeks(sums: np.ndarray) -> float:
     return float(sizes.sum() ** 2 / (sizes**2).sum())
 
 
-def measure(values_function, sums: np.ndarray, limit: float) -> Measure:
+def measure(
+    values_function: Callable[[np.ndarray], np.ndarray], sums: np.ndarray, limit: float
+) -> Measure:
     """A value with its interval, from leaving out one week at a time."""
     total = sums.sum(axis=0)
     value = float(values_function(total[None])[0])

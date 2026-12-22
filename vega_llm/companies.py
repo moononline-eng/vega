@@ -82,7 +82,9 @@ def parse_companies(wiki_text: str) -> list[Company]:
             raise CompanyListError(f"No company number in the row of {cells[0]}")
         cik = int(cells[6])
         if cik not in companies:
-            companies[cik] = Company(cik=cik, ticker=cells[0], name=cells[1])
+            # Some tickers are followed by a hidden comment in the page's source.
+            ticker = cells[0].split("<!--")[0].strip()
+            companies[cik] = Company(cik=cik, ticker=ticker, name=cells[1])
 
     ordered = []
     for cik in sorted(companies):

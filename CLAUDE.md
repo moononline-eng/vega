@@ -27,6 +27,10 @@ Design decisions and their reasons are in `docs/architecture.md`.
 - Show the pilot's saved scores, free: `.\.venv\Scripts\python show_pilot.py`
 - Cost estimate for the LLM pilot, free: `.\.venv\Scripts\python run_pilot.py`. **Never add
   `--paid` unless the user has approved it.**
+- Check the method with made-up data, free: `.\.venv\Scripts\python simulate_real_test.py`
+- Check prices of the pilot reports, free: `.\.venv\Scripts\python check_prices.py`
+- **Never run `run_real_test.py`, or fill in its model or limit, unless the user has approved
+  both in writing.**
 
 ## LLM research
 Can Claude read an earnings press release and give a score that predicts whether the

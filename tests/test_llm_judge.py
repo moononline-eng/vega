@@ -201,3 +201,39 @@ def test_the_order_of_the_reports_does_not_matter() -> None:
     assert first.correlation.value == pytest.approx(second.correlation.value)
     assert first.correlation.low == pytest.approx(second.correlation.low)
     assert first.outcome == second.outcome
+
+
+def test_uneven_weeks_give_a_wider_interval() -> None:
+    import numpy as np
+
+    from vega_llm import judge as module
+
+    generator = np.random.default_rng(3)
+    columns = []
+    for _ in range(5):
+        columns.append(generator.normal(size=300))
+    # One week of 100 reports and twenty of 10 count as 300^2 / 12000 = 7.5 weeks.
+    weeks = np.array([0] * 100 + list(np.repeat(np.arange(1, 21), 10)))
+    correlation, _, _, number, effective = module.measure_all(*columns, weeks)
+    assert number == 21
+    assert effective == pytest.approx(7.5)
+    sums = module.week_sums(module.rank_table(columns), weeks)
+    one = module.measure(module.correlations, sums, 1.0)
+    limit = (correlation.high - correlation.value) / (one.high - one.value)
+    assert limit == pytest.approx(module.t_quantile(0.975, 6.5))
+
+
+def test_a_report_without_listed_words_gets_the_middle_rank() -> None:
+    from dataclasses import replace
+
+    from vega_llm import judge as module
+
+    # All tones are above zero, so that zero would be the lowest and not the middle.
+    rows = []
+    for index, row in enumerate(made_up(300, 0.0)):
+        rows.append(replace(row, our_list=0.5 + index / 1000))
+    rows[0] = replace(rows[0], our_list=None)
+    found = module.judge(rows, allow_returns=True)
+    rows[0] = replace(rows[0], our_list=0.650)  # the median of 0.501 to 0.799
+    assert found.beyond_baselines == module.judge(rows, allow_returns=True).beyond_baselines
+    assert found.without_list_words == 1

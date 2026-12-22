@@ -19,7 +19,7 @@ from vega_llm.filings import Filing
 from vega_llm.judge import judge
 from vega_llm.locks import LockedDataError
 from vega_llm.real_test import (
-    TestReport, load_prices, make_rows, score_reports, select_reports,
+    TestReport, count_per_company, load_prices, make_rows, score_reports, select_reports,
 )
 from vega_llm.scorer import Scorer
 
@@ -234,6 +234,22 @@ def test_requests_without_an_answer_are_sent_again_but_not_forever(tmp_path: Pat
     budget.close()
 
 
+def test_companies_with_few_reports_are_named() -> None:
+    companies = []
+    reports = []
+    for cik, number in ((1, 2), (2, 2), (3, 1), (4, 0), (5, 3)):
+        company = Company(cik, f"T{cik}", f"Company {cik}")
+        companies.append(company)
+        for _ in range(number):
+            filing = make_filing(company, date(2025, 10, 6))
+            reports.append(TestReport(company, filing, "x", None))
+    assert count_per_company(companies, reports) == [
+        "Company 3: 1 counted reports, usual 2",
+        "Company 4: 0 counted reports, usual 2",
+    ]
+    assert len(count_per_company(companies, [])) == 5
+
+
 def test_the_program_waits_for_a_slow_batch(tmp_path: Path) -> None:
     sec, listed = build(tmp_path, 1)
     reports, _ = select(sec, listed, tmp_path)
@@ -276,6 +292,15 @@ def test_the_result_names_every_missing_report() -> None:
     assert "Gone Ltd, 2025-03-03: no price history found" in text
     assert "missing: 1" in text
     assert "a note" in text
+
+
+def test_a_weak_edge_is_called_weak() -> None:
+    from vega_llm.judge import EDGE, Measure, Verdict
+
+    for high, expected in ((0.07, True), (0.09, False)):
+        found = Measure(0.04, 0.01, high)
+        verdict = Verdict(EDGE, found, found, 0.01, 10, 5, 4.0, (), 0)
+        assert ("edge is weak" in run_real_test.describe(verdict, [])) is expected
 
 
 def test_the_simulation_makes_the_pilots_kind_of_scores() -> None:

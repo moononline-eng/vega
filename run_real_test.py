@@ -15,9 +15,15 @@ from vega_llm import timing
 from vega_llm.api_client import ApiClient
 from vega_llm.batch import BatchScorer
 from vega_llm.budget import DOLLAR, Budget
-from vega_llm.judge import Verdict, judge
+from vega_llm.judge import EDGE, STRONG_EDGE, Verdict, judge
 from vega_llm.locks import LockedDataError, get_lock
-from vega_llm.real_test import load_prices, make_rows, score_reports, select_reports
+from vega_llm.real_test import (
+    count_per_company,
+    load_prices,
+    make_rows,
+    score_reports,
+    select_reports,
+)
 from vega_llm.scorer import Scorer
 from vega_llm.sec_client import SecClient
 
@@ -53,9 +59,10 @@ def describe(verdict: Verdict, notes: list[str]) -> str:
         f"({verdict.beyond_baselines.low:+.3f} to {verdict.beyond_baselines.high:+.3f})",
         f"c) Top 20% above SPY: {verdict.top_return:+.2%}, before costs",
         f"Reports without listed words: {verdict.without_list_words}",
-        "",
-        "Missing:",
     ]
+    if verdict.outcome == EDGE and verdict.correlation.high < STRONG_EDGE:
+        lines.append(f"The edge is weak: the interval is entirely below {STRONG_EDGE}")
+    lines.extend(["", "Missing:"])
     lines.extend(verdict.missing)
     lines.extend(["", "Notes:"])
     lines.extend(notes)
@@ -68,7 +75,8 @@ def main() -> None:
     client = SecClient()
     days = timing.load_trading_days(CALENDAR_START, LISTED_AT.date())
     listed = []
-    for company in load_companies(TEST_LISTS[model_id]):
+    companies = load_companies(TEST_LISTS[model_id])
+    for company in companies:
         listed.append((company, load_filings(client, company)))
     reports, aside = select_reports(
         client, model_id, listed, days, LISTED_AT, folder / "filings", allow_locked_reports=True
@@ -91,7 +99,8 @@ def main() -> None:
         scorer, model_id, reports, spy, histories, days, allow_locked_reports=True,
         allow_returns=True,
     )
-    text = describe(judge(rows, allow_returns=True), notes + more_notes + aside)
+    few = count_per_company(companies, reports)
+    text = describe(judge(rows, allow_returns=True), notes + more_notes + few + aside)
     with open(RESULT, "x", encoding="utf-8") as file:
         file.write(text)
     print(text)

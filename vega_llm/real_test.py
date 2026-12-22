@@ -123,6 +123,30 @@ def select_reports(
     return reports, aside
 
 
+def count_per_company(companies: list[Company], reports: list[TestReport]) -> list[str]:
+    """Every company with fewer counted reports than is most common, so none disappears.
+
+    Reasons can be the file format, a takeover, or a new company number at SEC.
+    """
+    counts: dict[int, int] = {}
+    for company in companies:
+        counts[company.cik] = 0
+    for report in reports:
+        counts[report.company.cik] += 1
+    how_many: dict[int, int] = {}
+    for number in counts.values():
+        how_many[number] = how_many.get(number, 0) + 1
+    usual = 0
+    for number in sorted(how_many):
+        if how_many[number] >= how_many.get(usual, 0):
+            usual = number
+    lines = []
+    for company in companies:
+        if counts[company.cik] < usual or counts[company.cik] == 0:
+            lines.append(f"{company.name}: {counts[company.cik]} counted reports, usual {usual}")
+    return lines
+
+
 def score_reports(
     batches: BatchScorer,
     model_id: str,
