@@ -504,7 +504,7 @@ def test_the_pilot_can_never_pass_the_approved_amount(
 def test_the_users_own_file_is_empty_and_never_replaced(tmp_path: Path) -> None:
     (tmp_path / "reports").mkdir()
     lines = ["group,company,url"]
-    for number in range(3):
+    for number in range(9):
         lines.append(f"pilot,Company {number},https://example.com/{number}")
     for number in range(20):
         lines.append(f"practice,Other {number},https://example.com/x{number}")
