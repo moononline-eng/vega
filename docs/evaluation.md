@@ -88,3 +88,13 @@ and at least 8.63% was needed. Conditions 1, 3 and 4 passed. Details are in
 `experiments.md`.
 
 By the rule above, the locked test is not run and the strategy is not traded.
+
+## Future strategies
+
+Decided by the user on 2026-12-22, after the result above. It does not change that
+result or the criterion used for it.
+
+- Judge the criterion in SEK as well as USD. Reason: the user's money is in SEK, and
+  the failed strategy's max drawdown was 30.26% in USD but 40.69% in SEK.
+- The user decides the exact criterion for each new strategy, in both currencies,
+  before any of its results are seen.

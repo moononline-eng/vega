@@ -7,6 +7,12 @@ something fails. It does not mean profitable. Assume a strategy has no edge
 until the data shows otherwise.
 
 Current scope: MILESTONE 1 ONLY, a backtester the user can trust.
+
+**Status, 2026-12-22:** milestone 1 is built. The 200-day strategy FAILED on the
+development data, and the user accepted the result. Do not tune it, run the locked
+test, or start milestone 2. See `docs/conclusion.md`. The section "Johan's
+conclusion" there is only for the user to write.
+
 Design decisions and their reasons are in `docs/architecture.md`.
 
 ## Commands (PowerShell, from the project folder)
@@ -71,6 +77,8 @@ them yet.
 - The user's success criterion is in `docs/evaluation.md`. **It must not change
   after any strategy result is shown.** If the locked test fails, we do not trade
   this strategy. The exact metric definitions are in the same file.
+- Future strategies: judge the criterion in SEK as well as USD. The user decides it
+  before any results are seen.
 - If the development data fails any condition: log the failure, do not run the
   locked test, and do not trade the strategy. If it passes, the locked test is run
   once, and only when the user says so.
