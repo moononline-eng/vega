@@ -112,6 +112,8 @@ Build order:
 3. Strategy: 200-day signal
 4. Execution: fees, spread, cash interest, trade list
 5. Backtest loop: strategy and buy-and-hold through the same code
-   (first remind the user about the success criterion)
+   (first remind the user about the success criterion). Flag every trade made on
+   a day where the raw open equals the previous raw close, or that is on the
+   large-move list, and report how many there were.
 6. Currency and metrics
 7. Report: summary, CSV, chart, three trades to check, known weaknesses

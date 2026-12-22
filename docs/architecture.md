@@ -1,7 +1,7 @@
 # Architecture and design decisions
 
-These are the decisions approved for milestone 1. Settings, data and validation
-exist so far; the rest describes what will be built. Update this file when a decision changes.
+These are the decisions approved for milestone 1. Settings, data, validation
+and the strategy signal exist so far; the rest describes what will be built. Update this file when a decision changes.
 
 ## Modules
 
@@ -93,6 +93,15 @@ markets behaved after 2021.
 
 - Hold when the close is strictly above its 200-day average, otherwise cash.
   The average includes the current day's close.
+- Before there are 200 closes there is no signal at all (`None`), which is not
+  the same as a decision to be in cash.
+- "Above" means more than 0.0000001% above. Computers store most decimals with a
+  tiny error, so without this margin a close equal to its average could count as
+  above. The margin is far smaller than one cent and is not a setting to tune.
+- Each average is summed from scratch instead of with a running pandas average.
+  A running average can carry small errors over from old prices. It is slower,
+  but fast enough for daily data.
+- An invalid close stops the calculation instead of giving a signal.
 - A signal from day T's close trades at the open of day T+1. The close is not
   known until the market has shut, so trading at that close would be look-ahead.
 - In development, the first signal uses the 200th close. Both portfolios start
@@ -116,6 +125,16 @@ markets behaved after 2021.
   a later rate is never used.
 - **Sharpe ratio.** Daily returns above the cash rate, times the square root of
   252 (about the number of trading days in a year).
+
+## Doubtful trading days
+
+Some opening prices look unreliable (see `docs/data_snapshots.md`). The backtest
+will flag every trade made on a day where the raw open equals the previous raw
+close, or that is on the list of moves above 7%, and report how many there were.
+Flagged trades are still made: removing them afterwards would change the strategy
+using knowledge it did not have.
+
+All large moves are unreviewed until the user says otherwise.
 
 ## Runs
 
