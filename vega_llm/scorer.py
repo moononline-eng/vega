@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from vega_llm.api_client import Client
+from vega_llm.api_client import Answer, Client
 from vega_llm.budget import Budget, BudgetError, call_cost
 from vega_llm.locks import check_may_score
 from vega_llm.prompt import (
@@ -64,6 +64,20 @@ class Result:
     error: str | None
 
 
+@dataclass(frozen=True)
+class Question:
+    """One request that is ready to be sent."""
+
+    name: str
+    path: Path
+    identity: dict[str, Any]
+    request: dict[str, Any]
+
+    def note(self) -> str:
+        report = self.identity["report_hash"][:12]
+        return f"{self.identity['model']} report {report} repeat {self.identity['repeat']}"
+
+
 def make_request(model_id: str, report_text: str) -> dict[str, Any]:
     """Everything that is sent. There are no tools, and nothing about the company."""
     settings = MODEL_SETTINGS[model_id]
@@ -82,10 +96,11 @@ def make_request(model_id: str, report_text: str) -> dict[str, Any]:
     }
 
 
-def highest_cost(request: dict[str, Any]) -> int:
+def highest_cost(request: dict[str, Any], batch: bool = False) -> int:
     """The most a call can cost. A token is at least one byte of text."""
     size = len(json.dumps(request, ensure_ascii=False).encode("utf-8"))
-    return call_cost(request["model"], size + EXTRA_INPUT_TOKENS, request["max_tokens"])
+    most = size + EXTRA_INPUT_TOKENS
+    return call_cost(request["model"], most, request["max_tokens"], batch)
 
 
 def fingerprint(text: str) -> str:
@@ -150,12 +165,28 @@ class Scorer:
         allow_locked_reports: bool = False,
     ) -> Result:
         """Return the saved answer, or make one paid call."""
+        question = self.prepare(model_id, report_text, accepted_at, repeat, allow_locked_reports)
+        if question.path.exists():
+            return self.load(question.path, question.identity)
+        call = self.budget.reserve(highest_cost(question.request), question.note())
+        # If this fails, the reservation stays, because the call may have cost money.
+        answer = self.client.send(question.request)
+        return self.finish(question.path, question.identity, call, answer)
+
+    def prepare(
+        self,
+        model_id: str,
+        report_text: str,
+        accepted_at: datetime,
+        repeat: int,
+        allow_locked_reports: bool = False,
+    ) -> Question:
+        """Check the locks and the report, and build the request. Costs nothing."""
         check_may_score(model_id, accepted_at, allow_locked_reports)
         if report_text.strip() == "":
             raise ScorerError("The report is empty")
         if repeat < 1:
             raise ScorerError("Repeats are numbered from 1")
-        request = make_request(model_id, report_text)
         identity = {
             "model": model_id,
             "prompt_version": PROMPT_VERSION,
@@ -167,21 +198,21 @@ class Scorer:
             "repeat": repeat,
         }
         name = fingerprint(json.dumps(identity, sort_keys=True))
-        path = self.folder / f"{name}.json"
-        if path.exists():
-            return self.load(path, identity)
+        return Question(name, self.path_of(name), identity, make_request(model_id, report_text))
 
-        note = f"{model_id} report {identity['report_hash'][:12]} repeat {repeat}"
-        call = self.budget.reserve(highest_cost(request), note)
-        # If this fails, the reservation stays, because the call may have cost money.
-        answer = self.client.send(request)
-        cost = call_cost(model_id, answer.input_tokens, answer.output_tokens)
+    def path_of(self, name: str) -> Path:
+        return self.folder / f"{name}.json"
 
+    def finish(
+        self, path: Path, identity: dict[str, Any], call: int, answer: Answer, batch: bool = False
+    ) -> Result:
+        """Check an answer, save it whether it is valid or not, and settle its cost."""
+        cost = call_cost(identity["model"], answer.input_tokens, answer.output_tokens, batch)
         score = None
         reason = None
         error = None
         try:
-            if answer.model != model_id:
+            if answer.model != identity["model"]:
                 raise ValueError(f"answered by another model, '{answer.model}'")
             score, reason = read_answer(answer.text, answer.stop_reason)
         except ValueError as problem:

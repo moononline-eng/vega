@@ -42,16 +42,21 @@ PRICES = {
 }
 
 
-def call_cost(model_id: str, input_tokens: int, output_tokens: int) -> int:
-    """The cost of one call in nanodollars."""
+def call_cost(
+    model_id: str, input_tokens: int, output_tokens: int, batch: bool = False
+) -> int:
+    """The cost of one call in nanodollars. The batch service costs exactly half."""
     if model_id not in PRICES:
         raise BudgetError(f"No price for model '{model_id}'")
     if input_tokens < 0 or output_tokens < 0:
         raise BudgetError("A number of tokens can't be negative")
     price = PRICES[model_id]
     if price.long_prompt is not None and input_tokens > price.long_prompt:
-        return input_tokens * price.long_input + output_tokens * price.long_output
-    return input_tokens * price.input + output_tokens * price.output
+        cost = input_tokens * price.long_input + output_tokens * price.long_output
+    else:
+        cost = input_tokens * price.input + output_tokens * price.output
+    # All prices are even numbers, so nothing is rounded.
+    return cost // 2 if batch else cost
 
 
 class Budget:

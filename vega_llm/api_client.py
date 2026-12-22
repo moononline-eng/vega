@@ -35,6 +35,52 @@ class Client(Protocol):
     def send(self, request: dict[str, Any]) -> Answer: ...
 
 
+@dataclass(frozen=True)
+class BatchResult:
+    """One result of a batch. Without an answer nothing was billed."""
+
+    name: str
+    kind: str
+    answer: Answer | None
+
+
+class BatchClient(Protocol):
+    """What the batch scorer needs. Tests use a fake one."""
+
+    def create_batch(self, requests: list[tuple[str, dict[str, Any]]]) -> str: ...
+
+    def batch_has_ended(self, batch_id: str) -> bool: ...
+
+    def batch_results(self, batch_id: str) -> list[BatchResult]: ...
+
+
+def hide_details(error: anthropic.AnthropicError) -> ApiCallError:
+    """Only the type and number of an error, never the request or the key."""
+    name = type(error).__name__
+    if isinstance(error, anthropic.APIStatusError):
+        return ApiCallError(f"{name}, status {error.status_code}")
+    return ApiCallError(name)
+
+
+def read_message(message: Any) -> Answer:
+    text = ""
+    for block in message.content:
+        if block.type == "text":
+            text += block.text
+    usage = message.usage
+    # Vega doesn't use the prompt cache. If it is ever charged, count it at the
+    # highest price, which is twice the normal one.
+    cached = 2 * (usage.cache_creation_input_tokens or 0)
+    cached += usage.cache_read_input_tokens or 0
+    return Answer(
+        text=text,
+        stop_reason=str(message.stop_reason),
+        model=message.model,
+        input_tokens=usage.input_tokens + cached,
+        output_tokens=usage.output_tokens,
+    )
+
+
 class ApiClient:
     def __init__(self, paid_calls_approved: bool = False, http_client: Any = None) -> None:
         if not paid_calls_approved:
@@ -51,25 +97,36 @@ class ApiClient:
     def send(self, request: dict[str, Any]) -> Answer:
         try:
             message = self.client.messages.create(**request)
-        except anthropic.APIStatusError as error:
-            # Only the type and number. "from None" hides the request in the original.
-            name = type(error).__name__
-            raise ApiCallError(f"{name}, status {error.status_code}") from None
         except anthropic.AnthropicError as error:
-            raise ApiCallError(type(error).__name__) from None
-        text = ""
-        for block in message.content:
-            if block.type == "text":
-                text += block.text
-        usage = message.usage
-        # Vega doesn't use the prompt cache. If it is ever charged, count it at the
-        # highest price, which is twice the normal one.
-        cached = 2 * (usage.cache_creation_input_tokens or 0)
-        cached += usage.cache_read_input_tokens or 0
-        return Answer(
-            text=text,
-            stop_reason=str(message.stop_reason),
-            model=message.model,
-            input_tokens=usage.input_tokens + cached,
-            output_tokens=usage.output_tokens,
-        )
+            raise hide_details(error) from None
+        return read_message(message)
+
+    def create_batch(self, requests: list[tuple[str, dict[str, Any]]]) -> str:
+        """Hand in many requests at once and return the batch's ID."""
+        entries = []
+        for name, request in requests:
+            entries.append({"custom_id": name, "params": request})
+        try:
+            return self.client.messages.batches.create(requests=entries).id
+        except anthropic.AnthropicError as error:
+            raise hide_details(error) from None
+
+    def batch_has_ended(self, batch_id: str) -> bool:
+        try:
+            batch = self.client.messages.batches.retrieve(batch_id)
+        except anthropic.AnthropicError as error:
+            raise hide_details(error) from None
+        return batch.processing_status == "ended"
+
+    def batch_results(self, batch_id: str) -> list[BatchResult]:
+        """All results of a finished batch, in any order."""
+        results = []
+        try:
+            for line in self.client.messages.batches.results(batch_id):
+                answer = None
+                if line.result.type == "succeeded":
+                    answer = read_message(line.result.message)
+                results.append(BatchResult(line.custom_id, line.result.type, answer))
+        except anthropic.AnthropicError as error:
+            raise hide_details(error) from None
+        return results

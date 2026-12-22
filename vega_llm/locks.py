@@ -105,6 +105,14 @@ def check_may_score(
         )
 
 
+def check_may_fetch_prices(last_day: date, allow_locked_prices: bool = False) -> None:
+    """Refuse to fetch stock prices from the time that is test data for any model."""
+    if last_day >= earliest_test_start() and not allow_locked_prices:
+        raise LockedDataError(
+            f"Prices from {earliest_test_start()} onward are locked test data"
+        )
+
+
 def check_may_join_returns(allow_returns: bool = False) -> None:
     """Refuse to combine any score, old or new, with stock returns."""
     if not allow_returns:
