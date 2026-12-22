@@ -8,6 +8,9 @@ __pycache__/
 /data_backup/
 /output/
 
+# Downloaded SEC reports, scores and spending log
+/data_llm/
+
 # Secrets must never be committed
 .env
 .env.*
