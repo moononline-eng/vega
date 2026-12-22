@@ -2,7 +2,11 @@
 
 The answer uses only the filing's own content, never whether another filing came later.
 A full report has an income statement for a quarter that has just ended: rows for
-revenue, costs, net income and earnings per share, close together.
+revenue, costs, net income and earnings per share, close together. A transcript of a
+conference call never counts.
+
+LOCKED: the user approved this rule on 2026-12-22, before any locked report was opened.
+A test fails if this file changes.
 """
 
 import re
@@ -10,6 +14,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from vega_llm.filings import ORIGINAL_FORM, Filing
+
+VERSION = "1.0"
 
 # An income statement fits in this many characters.
 STATEMENT_LENGTH = 6000
@@ -40,6 +46,20 @@ PARTS = {
 }
 
 
+# A transcript of a call: the operator speaks several times and there are questions.
+OPERATOR_TURN = re.compile(r"\bOperator\s*(?::|\n|$)")
+OPERATOR_TURNS = 2
+QUESTIONS = re.compile(
+    r"questions?[- ]and[- ]answers?|\bQ\s?&\s?A\b|\b(?:first|next|last|final) question",
+    re.IGNORECASE,
+)
+# Or only the prepared speech: a spoken welcome, and later the call is opened for questions.
+WELCOME = re.compile(r"\bwelcome to\b[^.\n]{0,150}\b(?:call|webcast)\b", re.IGNORECASE)
+OPEN_FOR_QUESTIONS = re.compile(
+    r"\bopen (?:up )?(?:the |it )?(?:call |lines? |floor )?(?:up )?(?:for|to) (?:your )?questions",
+    re.IGNORECASE,
+)
+
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 # "March 31, 2025", "31 March 2025", and "ended March 31" with the year somewhere else.
 MONTH_FIRST = re.compile(rf"\b({MONTHS})\s+(\d{{1,2}})\W{{1,5}}(20\d\d)\b", re.IGNORECASE)
@@ -54,6 +74,14 @@ class Classification:
     is_full_report: bool
     missing: tuple[str, ...]
     period_end: date | None
+
+
+def is_transcript(text: str) -> bool:
+    """Whether a document is a transcript of a conference call, judged by its words."""
+    turns = len(OPERATOR_TURN.findall(text))
+    if turns >= OPERATOR_TURNS and QUESTIONS.search(text) is not None:
+        return True
+    return WELCOME.search(text) is not None and OPEN_FOR_QUESTIONS.search(text) is not None
 
 
 def find_statement(text: str) -> tuple[str, ...]:
@@ -137,11 +165,16 @@ def is_old(period_end: date, filed_on: date) -> bool:
 def classify(texts: list[str], filed_on: date) -> Classification:
     """Classify a filing from the texts of its form and exhibits.
 
-    The text with the most complete income statement decides.
+    Transcripts are ignored, whatever tables they have. Of the other texts, the one
+    with the most complete income statement decides.
     """
-    fewest = tuple(PARTS)
-    best_text = "\n".join(texts)
+    readable = []
     for text in texts:
+        if not is_transcript(text):
+            readable.append(text)
+    fewest = tuple(PARTS)
+    best_text = "\n".join(readable)
+    for text in readable:
         missing = find_statement(text)
         if len(missing) < len(fewest):
             fewest = missing

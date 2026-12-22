@@ -111,7 +111,7 @@ pilot and practice companies. Each group has pairs of close filings and random o
 | 2 | 20 new filings | 4: Ford, Target, Apollo, Prologis | Page images without table rows; last year's date named most |
 | 3 | 20 new filings | 2: Henry Schein, Atmos Energy | See below |
 
-Version 3 is the proposed rule. The groups of versions 1 and 2 were used to improve it,
+Version 3 plus the transcript check is the locked rule, version 1.0. The groups of versions 1 and 2 were used to improve it,
 so only its own 20 filings are a fair check. "Wrong" is Claude's judgement from the
 headlines, and the user checks it.
 
@@ -119,7 +119,11 @@ headlines, and the user checks it.
 - Henry Schein: every table cell is on its own line in the file.
 - Kroger: a column of percentages stands between the amounts.
 - Atmos Energy and DTE Energy: the press release has no complete income statement.
-- Some files repeat an old report, such as a transcript. The same-quarter rule removes it.
+- The same companies may be missed every quarter, so the sample is not perfectly random.
+
+**Transcripts:** the check recognised the two known ones, from Interpublic and Seagate,
+and nothing else among 229 saved documents. It was written after seeing those two, so
+transcripts that look different may get through.
 
 ## Sentences to label (second draw, 2026-12-22)
 - The first draw was thrown away before any labelling, because too many were headings or

@@ -1,11 +1,25 @@
 """Tests for telling full reports from short notices, with made-up filings only."""
 
+import hashlib
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
+from vega_llm import report_type
 from vega_llm.filings import Filing
-from vega_llm.report_type import Classification, classify, find_period_end, first_full_reports
+from vega_llm.report_type import (
+    Classification,
+    classify,
+    find_period_end,
+    first_full_reports,
+    is_transcript,
+)
+
+# Version 1.0, approved by the user on 2026-12-22.
+LOCKED_RULE_HASH = (
+    "b5112080142602730bf527c360697abe78c3c54a0ba71844386eb5ac8031bd3a"
+)
 
 FILED = date(2025, 4, 24)
 HEADING = "Three Months Ended | March 31, 2025 | March 31, 2024"
@@ -197,3 +211,72 @@ def test_later_filings_never_change_earlier_decisions() -> None:
             if int(item.accession) <= length:
                 expected.append(item)
         assert counted == expected
+
+
+# --- Transcripts ----------------------------------------------------------------
+
+CALL = (
+    "Operator: Good morning, and welcome to the Example conference call.\n"
+    "Owner: We sold more lemonade.\n"
+    "QUESTIONS AND ANSWERS\n"
+    "Operator: Our first question is from a neighbour."
+)
+SPEECH = (
+    "Hello, everyone, and welcome to today's call. We sold more lemonade.\n"
+    "Operator, let's open the call up for questions."
+)
+
+
+@pytest.mark.parametrize(
+    "transcript",
+    [
+        CALL,
+        CALL.replace("\n", " "),  # a page image, all on one line
+        CALL.replace("Operator: ", "Operator\n"),  # the speaker on a line of its own
+        SPEECH,
+    ],
+)
+def test_a_transcript_never_counts_even_with_a_full_income_statement(transcript: str) -> None:
+    assert is_transcript(transcript)
+    for text in (transcript + "\n" + report(), report() + "\n" + transcript):
+        result = classify(["cover", text], FILED)
+        assert not result.is_full_report
+        assert result.missing == tuple(STATEMENT)
+
+
+def test_a_transcript_next_to_a_real_report_does_not_hide_it() -> None:
+    for texts in ([CALL + "\n" + report(), report()], [report(), SPEECH]):
+        assert classify(texts, FILED).is_full_report
+
+
+def test_a_transcript_does_not_block_a_later_report_for_the_same_quarter() -> None:
+    transcript = classify([CALL + "\n" + report()], FILED)
+    full = classify([report()], FILED)
+    counted, set_aside = first_full_reports([(filing(1), transcript), (filing(2), full)])
+    assert counted == [filing(2)]
+    assert set_aside == [filing(1)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A conference call with a question-and-answer session will be held. Ask the operator.",
+        "Operator: dial 0.\nThe call has a question and answer session.",  # one turn only
+        "Operator: Lemonade Ltd\nOperator: Juice Ltd",  # no questions
+        "The owner will welcome you.\nWelcome to the call.",  # never opened for questions
+        "After the speech we will open the call for questions.",  # no spoken welcome
+    ],
+)
+def test_a_report_that_only_mentions_its_call_still_counts(text: str) -> None:
+    assert not is_transcript(text)
+    assert classify([report() + "\n" + text], FILED).is_full_report
+
+
+# --- The lock -------------------------------------------------------------------
+
+
+def test_the_rule_is_locked() -> None:
+    """The rule may not change without a new version that the user has approved."""
+    text = Path(report_type.__file__).read_text(encoding="utf-8")
+    assert report_type.VERSION == "1.0"
+    assert hashlib.sha256(text.encode("utf-8")).hexdigest() == LOCKED_RULE_HASH

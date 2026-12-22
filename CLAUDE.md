@@ -48,7 +48,8 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
   (`data_llm/labelling/`); only code that reports counts may use them. Report agreement
   in total and per label, for both baselines and for "always neutral".
 - **Which filings count:** decided from the filing's own content only, never from later
-  filings. The rule in `docs/llm/evaluation.md` waits for the user's approval.
+  filings. The rule (`vega_llm/report_type.py`, version 1.0) is approved and locked.
+  Never change it without a new version that the user has approved.
 - **Cost:** $5 in total for both models and all calls, enforced before each call. No
   paid call before the user approves a new estimate. The user creates the API key,
   `VEGA_ANTHROPIC_API_KEY` in `.env`.
