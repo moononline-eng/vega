@@ -39,7 +39,9 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
 
 - **Research only:** no trading, broker connection or real orders.
 - **Stage 2:** the real test is built. Only its first batch of 20 reports was approved,
-  and it is done (`run_first_batch.py`). Never send it again. Rules in `docs/llm/real_test.md`; they never
+  and it is done (`run_first_batch.py`). Never send it again.
+  The rest is split into steps A (free checks, `run_step_a.py`), B (score) and C (outcome).
+  Only step A is approved. In step A, never show or summarise prices or returns. Rules in `docs/llm/real_test.md`; they never
   change after results. Until the user approves the rest: no other paid calls, no other
   post-cutoff reports, and no post-cutoff prices, returns, scores or reasons. Prices are only fetched for
   the pre-cutoff pilot reports, and no correlation is calculated from them.

@@ -105,6 +105,25 @@ batch service.
 - **Estimate for the rest:** about $18, with a range of $14 to $23, for about 2,620 reports.
   The number of reports is probably lower, because of companies that are never counted.
 
+## The rest in three steps
+Decided by the user on 2026-12-23, before the remaining reports were opened. The first batch
+and steps A, B and C are together the one single run in definition 12. Each step needs its own
+approval, and everything stops after each step.
+
+- **Step A, free checks:** open the remaining reports with the locked rules, count them,
+  count their tokens with the API's free count, and check with code whether all prices exist.
+  Prices are saved to disk, but only "available" or a reason for missing is shown. No price or
+  return is shown, printed or summarised, and none is put together with a score. Paid calls:
+  $0. The program for this step can't make any.
+- **Step B, score:** send the reports to the batch service. Shows valid answers, tokens and
+  cost only. No prices.
+- **Step C, outcome:** calculate the outcome once, with the reports, answers and prices saved
+  in steps A and B. Nothing is downloaded again, so the outcome can't depend on when it is
+  calculated.
+- The list of reports is saved in step A. Steps B and C refuse to run if it differs.
+- An error in our own code, such as a wrong ticker, is reported to the user before it is fixed.
+  No other rule changes.
+
 ## What the trial and the simulations showed (2026-12-23)
 - **Simulations:** see `docs/llm/simulation.md`.
 - **Trial:** prices and dates of the 20 pilot reports were checked with `check_prices.py`.
@@ -123,5 +142,5 @@ batch service.
   is not used by mistake.
 - **Batches:** the test uses the batch service at half price. Requests that get no answer are
   sent at most 3 times. Invalid answers are never sent again.
-- **Start:** `run_real_test.py` refuses to run until the user's choice of model and limit is
-  written in it, and refuses to run a second time.
+- **Start:** steps B and C in `run_real_test.py` refuse to run until the user's approval of
+  each is written in it, and step C refuses to run a second time.
