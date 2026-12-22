@@ -1,6 +1,6 @@
 # LLM research: the three baselines
 
-Claude must beat all three in the real test. The rules for the two word baselines were
+How they are used in the real test is in `real_test.md`. The rules for the two word baselines were
 written before any report was opened or scored. The third was added on 2026-12-22, before
 any score or price existed.
 
@@ -67,8 +67,8 @@ the first open after it. No prices are downloaded yet.
   - It ends at the same opening price where the measured return begins. An opening price
     that is wrong or unusually high makes the opening move too high and the return too
     low, which creates a false link between them.
-  - It may work in either direction: the price can continue or turn back. The user must
-    decide before any returns are calculated how that is judged.
+  - It may work in either direction: the price can continue or turn back. Rule b in
+    `real_test.md` handles both.
   - It is only known at the open, so nobody could trade on it at exactly that price.
 
 ## How agreement is measured

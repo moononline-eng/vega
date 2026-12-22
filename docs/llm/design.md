@@ -20,7 +20,7 @@ Decided by the user on 2026-12-22. How the real test is judged is in `evaluation
 | Comparison and backup | `claude-haiku-5-5`, pilot only for now | Haiku 4.5 can be retired with 60 days' notice |
 | Deciding model | Only ONE, chosen by the user before any returns are calculated | Picking the better of two after seeing results would be cherry-picking |
 | Score | Whole number from -10 to +10 and a short reason, as checked JSON | An invalid answer is rejected and logged, never replaced with 0 |
-| Baselines | VADER, our own finance word list and the opening move. Claude must beat all three | An LLM that can't beat counting words, or the market's first reaction, isn't worth its cost |
+| Baselines | VADER, our own finance word list and the opening move. Rule b in `real_test.md` accounts for all three | An LLM that can't beat counting words, or the market's first reaction, isn't worth its cost |
 | Outside approval | Nothing may depend on other people's approval. Loughran-McDonald is not used | Its license only covers academic research |
 | Cost limit | $5 in total for both models and all calls, checked before every call | |
 

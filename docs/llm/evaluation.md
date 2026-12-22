@@ -1,18 +1,10 @@
 # LLM research: how the real test is judged
 
-**Status:** draft. Before the real test, the user approves a written success
-criterion, the final prompt and ONE model. None of them may change after results.
+The measurements, the success criterion and the three outcomes are in `real_test.md`.
+None of them, the prompt or the model may change after results are shown.
 
-## Measurements
-- **Return:** buy at the first market open after SEC accepted the report. Sell at the
-  close of the 5th trading day, counting the entry day as day 1. Subtract SPY's return
-  over exactly the same period.
-- **Main measure:** rank correlation between the score and that return, with a 95%
-  interval that accounts for many reports sharing a date.
-- **Baselines:** Claude must beat ALL THREE: VADER, our own word list and the opening
-  move (see `baselines.md`).
-  Claude also sees the tables, which the baselines don't, so a win could partly come
-  from more information. The report must say so.
+Claude also sees the tables, which the word lists don't, so an advantage over them could
+partly come from more information. The report must say so.
 
 ## Which filings count
 **Rule version 1.0, approved by the user on 2026-12-22 and locked** before any locked
@@ -43,21 +35,3 @@ aside, for which companies, and which companies have no counted report at all.
 
 The rule reads text from `vega_llm/extract.py`. If that file is changed after the lock,
 the 90 saved filings must be classified again and any difference reported.
-
-## Three possible outcomes
-
-| Outcome | Meaning |
-|---|---|
-| **Edge found** | Every condition in the success criterion holds, including beating all three baselines |
-| **No useful edge** | The whole 95% interval lies below the smallest correlation that would be useful |
-| **Inconclusive** | Anything else: the data can't tell |
-
-**"Not significant" must never be reported as "no edge".** With few reports, a real
-edge can easily fail to show up. "No useful edge" needs evidence that any edge is too
-small to matter.
-
-## Still to be decided by the user, before any returns are calculated
-- how "beat" is measured, including the direction of the opening move (see `baselines.md`)
-- the success criterion
-- the smallest correlation that would be useful
-- the one model that decides
