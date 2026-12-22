@@ -1,7 +1,7 @@
 # Architecture and design decisions
 
-These are the decisions approved for milestone 1. Settings, data, validation
-and the strategy signal exist so far; the rest describes what will be built. Update this file when a decision changes.
+These are the decisions approved for milestone 1. Settings, data, validation,
+the strategy signal and execution exist so far; the rest describes what will be built. Update this file when a decision changes.
 
 ## Modules
 
@@ -11,6 +11,7 @@ and the strategy signal exist so far; the rest describes what will be built. Upd
 | `data.py` | Download, cache and load prices and rates; enforce the 2022 lock |
 | `validation.py` | Find missing, duplicate, zero or extreme values |
 | `strategy.py` | Turn closing prices into "hold" or "cash" |
+| `costs.py` | Hold all four costs together, so they are always scaled together |
 | `execution.py` | Turn a decision into a trade with price, spread and fee |
 | `backtest.py` | Step through the days; same code for strategy and benchmark |
 | `currency.py` | Convert between SEK and USD |
@@ -113,11 +114,22 @@ markets behaved after 2021.
   so a whole number of adjusted shares would have no real meaning.
 - **Spread.** Half the spread is paid when buying and half when selling.
 - **Fee.** The brokerage rate times the trade value, but at least the minimum
-  fee. The amounts are placeholders, not quotes from a real broker.
+  fee. The amounts are placeholders, not quotes from a real broker. An all-in
+  purchase includes the fee, so cash reaches exactly zero and never goes below.
+- **Too little money.** If the fee cannot be paid, the order is skipped and
+  recorded with its reason. If the signal stays the same, it is tried again the
+  next day, and recorded again if it fails.
+- **No change, no trade.** Hold while holding, or cash while in cash, costs
+  nothing.
+- **Order timing.** Every order carries its signal day and trade day. Execution
+  refuses an order whose trade day is not after its signal day. The last day's
+  signal has no next open, so it gives no order.
 - **Final sale.** Both portfolios sell at the last close and pay costs, because
   converting back to SEK implies selling. It is labelled separately, since the
   strategy did not decide it.
-- **Cash interest.** Default 0%, accrued per calendar day. This probably
+- **Cash interest.** Default 0%, the yearly rate divided by 365 for each calendar
+  day, so a normal weekend counts as three days. It is added each trading day,
+  before that day's trade, and later earns interest itself. This probably
   understates the strategy in years when interest rates were higher.
 - **Dividends** are reinvested without cost or tax. All taxes are ignored.
 - **SEK.** The exchange fee is paid once at the start and once at the end. Daily
