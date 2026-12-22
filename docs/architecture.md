@@ -1,7 +1,7 @@
 # Architecture and design decisions
 
 These are the decisions approved for milestone 1. Settings, data, validation,
-the strategy signal and execution exist so far; the rest describes what will be built. Update this file when a decision changes.
+the strategy signal, execution and the backtest loop exist so far; the rest describes what will be built. Update this file when a decision changes.
 
 ## Modules
 
@@ -137,6 +137,21 @@ markets behaved after 2021.
   a later rate is never used.
 - **Sharpe ratio.** Daily returns above the cash rate, times the square root of
   252 (about the number of trading days in a year).
+
+## The backtest loop
+
+Buy-and-hold is a strategy that always says hold, run through the same code as
+the real strategy. Any difference between them therefore comes from the signals.
+
+Each day, in this order:
+1. Add interest on cash held since the previous trading day.
+2. At the open, trade on the previous day's signal.
+3. On the last day only, sell everything at the close.
+4. Record cash, shares, close and account value.
+
+The first day starts with the full starting cash, so its result already includes
+the purchase cost. The last day's value is recorded after the final sale, so it
+includes the sale cost.
 
 ## Doubtful trading days
 

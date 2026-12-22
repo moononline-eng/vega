@@ -13,6 +13,7 @@ CLOSE_TO_CLOSE = "close to close"
 CLOSE_TO_OPEN = "previous close to open"
 OPEN_TO_CLOSE = "open to close"
 RATE_TO_RATE = "rate to rate"
+OPEN_IS_PREVIOUS_CLOSE = "open equals previous close"
 
 # How far Yahoo's dividend adjustment may be from our own calculation.
 # 0.0001 is 0.01%.
@@ -247,6 +248,26 @@ def find_rate_moves(rates: pd.DataFrame, limit: float) -> list[Move]:
     for i in range(1, len(days)):
         _add_move(moves, days[i], RATE_TO_RATE, values[i - 1], values[i], limit)
     return moves
+
+
+def find_doubtful_days(prices: pd.DataFrame, move_limit: float) -> dict[date, list[str]]:
+    """Find days whose prices look doubtful, with the reasons for each day.
+
+    A day is doubtful if its raw open equals the previous raw close, or if it is
+    on the list of moves larger than move_limit.
+    """
+    doubtful: dict[date, list[str]] = {}
+    days = _days(prices)
+    opens = prices["open"].tolist()
+    closes = prices["close"].tolist()
+    for i in range(1, len(days)):
+        if opens[i] == closes[i - 1]:
+            doubtful[days[i]] = [OPEN_IS_PREVIOUS_CLOSE]
+    for move in find_price_moves(prices, move_limit):
+        if move.day not in doubtful:
+            doubtful[move.day] = []
+        doubtful[move.day].append(f"large move, {move.measure}: {move.size:+.2%}")
+    return doubtful
 
 
 def open_quality_by_year(prices: pd.DataFrame) -> pd.DataFrame:

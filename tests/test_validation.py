@@ -9,6 +9,7 @@ from vega.data import Snapshot
 from vega.validation import (
     CLOSE_TO_CLOSE,
     CLOSE_TO_OPEN,
+    OPEN_IS_PREVIOUS_CLOSE,
     OPEN_TO_CLOSE,
     ValidationError,
     check_adjustment,
@@ -18,6 +19,7 @@ from vega.validation import (
     check_rate_age,
     check_rate_values,
     check_sessions,
+    find_doubtful_days,
     find_price_moves,
     find_rate_moves,
     nyse_sessions,
@@ -231,6 +233,27 @@ def test_later_rate_is_never_used() -> None:
     problems = check_rate_age([DAY_2], [DAY_1, DAY_2], 5)
     assert len(problems) == 1
     assert problems[0].day == DAY_1
+
+
+def test_doubtful_days_list_every_reason() -> None:
+    # Day 2: open 100 equals the previous close, then +10% to the close, which
+    # is also +10% close to close. Day 3: nothing unusual.
+    prices = make_prices([99.0, 100.0, 111.0], [100.0, 110.0, 112.0])
+    assert find_doubtful_days(prices, 0.07) == {
+        DAY_2: [
+            OPEN_IS_PREVIOUS_CLOSE,
+            "large move, close to close: +10.00%",
+            "large move, open to close: +10.00%",
+        ]
+    }
+
+
+def test_doubtful_open_uses_raw_prices_not_adjusted() -> None:
+    # The raw open equals the raw previous close. The adjusted prices differ,
+    # as they do on a dividend day.
+    prices = make_prices([99.0, 100.0, 101.5], [100.0, 101.0, 102.0])
+    prices["adj_close"] = [98.0, 101.0, 102.0]
+    assert find_doubtful_days(prices, 0.07) == {DAY_2: [OPEN_IS_PREVIOUS_CLOSE]}
 
 
 def test_open_quality_by_year() -> None:
