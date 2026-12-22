@@ -68,7 +68,10 @@ them yet.
   portfolios start on the first trading day of 2022.
 - The user's success criterion is in `docs/evaluation.md`. **It must not change
   after any strategy result is shown.** If the locked test fails, we do not trade
-  this strategy.
+  this strategy. The exact metric definitions are in the same file.
+- If the development data fails any condition: log the failure, do not run the
+  locked test, and do not trade the strategy. If it passes, the locked test is run
+  once, and only when the user says so.
 - **Do not run the strategy on real data in step 5 or 6.** The first real run is
   in step 7, when metrics are tested and the user has finished reviewing the
   large price moves. Tests with small made-up price series are fine.

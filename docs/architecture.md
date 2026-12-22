@@ -1,7 +1,8 @@
 # Architecture and design decisions
 
 These are the decisions approved for milestone 1. Settings, data, validation,
-the strategy signal, execution and the backtest loop exist so far; the rest describes what will be built. Update this file when a decision changes.
+the strategy signal, execution, the backtest loop, currency, metrics and the
+success check exist so far. The report is still to be built. Update this file when a decision changes.
 
 ## Modules
 
@@ -16,6 +17,7 @@ the strategy signal, execution and the backtest loop exist so far; the rest desc
 | `backtest.py` | Step through the days; same code for strategy and benchmark |
 | `currency.py` | Convert between SEK and USD |
 | `metrics.py` | Calculate return, Sharpe ratio and drawdown |
+| `evaluation.py` | Check the user's success criterion |
 | `report.py` | Write the summary, trade list and chart |
 
 The strategy only sees prices and only returns a decision. It knows nothing
@@ -135,8 +137,11 @@ markets behaved after 2021.
 - **SEK.** The exchange fee is paid once at the start and once at the end. Daily
   SEK values use the latest rate on or before that date, at most 5 days old, so
   a later rate is never used.
-- **Sharpe ratio.** Daily returns above the cash rate, times the square root of
-  252 (about the number of trading days in a year).
+- **Metrics** are defined exactly in `docs/evaluation.md`. A metric that cannot be
+  calculated is `None` in the code and "cannot be calculated" in text, never 0,
+  because a false 0 looks like a real result.
+- **Success limits** are constants in `evaluation.py`, not settings, because they
+  must not change after any strategy result is shown.
 
 ## The backtest loop
 

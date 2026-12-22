@@ -3,7 +3,7 @@
 A personal trading research project. Milestone 1 is a backtester that compares
 one simple strategy honestly with buy-and-hold. It cannot place orders.
 
-**Status:** step 5 of 7 (backtest loop). The strategy has not been run on
+**Status:** step 6 of 7 (currency and metrics). The strategy has not been run on
 real data.
 
 ## Setup (Windows PowerShell, Python 3.13)
