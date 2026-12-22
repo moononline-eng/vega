@@ -43,9 +43,18 @@ Source, read 2026-12-22: <https://platform.claude.com/docs/en/models/overview>.
 ## SEC access
 
 SEC asks automated users for a name and email in every request. They are read from
-the environment variable `SEC_CONTACT`, which the user sets. The value is never
-printed, logged, saved or committed. SEC allows 10 requests per second; Vega makes at
+`SEC_CONTACT` in the user's `.env` file. The value is never printed, logged, saved
+elsewhere or committed. SEC allows 10 requests per second; Vega makes at
 most 2, and stops at the first error instead of hammering the server.
+
+## Credentials
+
+`.env` in the project root holds `SEC_CONTACT` and `VEGA_ANTHROPIC_API_KEY`. Only the
+user creates and edits it; `.env.example` shows the names. `vega_llm/credentials.py`
+is the only code that reads it. A missing value stops the program with an error that
+names it but never shows a value. Values are not copied to the environment, where other
+programs could see them. The key has its own name so that other tools don't use it by
+accident. Git ignores the file, and a test fails if git tracks it or ever has.
 
 ## Report text is data
 

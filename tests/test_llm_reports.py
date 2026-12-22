@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 import requests
 
-from vega_llm import companies, extract, filings, sec_client
+from vega_llm import companies, credentials, extract, filings, sec_client
 from vega_llm.companies import Company
 from vega_llm.filings import Filing
 from vega_llm.locks import NEW_YORK, LockedDataError
@@ -40,15 +40,19 @@ class FakeClient:
 # --- SEC access ----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("value", [None, "", "   ", "test@example.com", "Only A Name"])
-def test_contact_is_required_and_never_shown(monkeypatch, value) -> None:
-    monkeypatch.delenv("SEC_CONTACT", raising=False)
-    if value is not None:
-        monkeypatch.setenv("SEC_CONTACT", value)
+def use_contact(monkeypatch, tmp_path, value: str) -> None:
+    """Point the program to a made-up file, never to the real one."""
+    path = tmp_path / "made-up-credentials"
+    path.write_text(f"SEC_CONTACT={value}\n", encoding="utf-8")
+    monkeypatch.setattr(credentials, "ENV_FILE", path)
+
+
+@pytest.mark.parametrize("value", ["test@example.com", "Only A Name", "Åsa Test a@example.com"])
+def test_an_unusable_contact_is_refused_and_never_shown(monkeypatch, tmp_path, value) -> None:
+    use_contact(monkeypatch, tmp_path, value)
     with pytest.raises(sec_client.SecAccessError) as error:
         sec_client.read_contact()
-    if value is not None and value.strip() != "":
-        assert value not in str(error.value)
+    assert value not in str(error.value)
 
 
 class FakeResponse:
@@ -57,9 +61,9 @@ class FakeResponse:
         self.content = b"page"
 
 
-def make_client(monkeypatch, answer) -> tuple[sec_client.SecClient, list[float]]:
+def make_client(monkeypatch, tmp_path, answer) -> tuple[sec_client.SecClient, list[float]]:
     """A client with a fake clock. `answer` is a status code or an error to raise."""
-    monkeypatch.setenv("SEC_CONTACT", CONTACT)
+    use_contact(monkeypatch, tmp_path, CONTACT)
     clock = [100.0]
     sleeps: list[float] = []
 
@@ -84,8 +88,8 @@ def make_client(monkeypatch, answer) -> tuple[sec_client.SecClient, list[float]]
     return client, sleeps
 
 
-def test_waits_between_requests(monkeypatch) -> None:
-    client, sleeps = make_client(monkeypatch, 200)
+def test_waits_between_requests(monkeypatch, tmp_path) -> None:
+    client, sleeps = make_client(monkeypatch, tmp_path, 200)
     client.get("https://www.sec.gov/a")
     client.get("https://www.sec.gov/b")
     client.get("https://data.sec.gov/c")
@@ -95,16 +99,16 @@ def test_waits_between_requests(monkeypatch) -> None:
 @pytest.mark.parametrize(
     "answer", [403, 429, 301, 500, requests.Timeout(f"sent {CONTACT}")]
 )
-def test_errors_stop_without_showing_the_contact(monkeypatch, answer) -> None:
-    client, _ = make_client(monkeypatch, answer)
+def test_errors_stop_without_showing_the_contact(monkeypatch, tmp_path, answer) -> None:
+    client, _ = make_client(monkeypatch, tmp_path, answer)
     with pytest.raises(sec_client.SecAccessError) as error:
         client.get("https://www.sec.gov/a")
     assert "Test Person" not in str(error.value)
     assert error.value.__cause__ is None
 
 
-def test_the_contact_is_only_sent_to_sec(monkeypatch) -> None:
-    client, _ = make_client(monkeypatch, 200)
+def test_the_contact_is_only_sent_to_sec(monkeypatch, tmp_path) -> None:
+    client, _ = make_client(monkeypatch, tmp_path, 200)
     for url in ("https://example.com/", "http://www.sec.gov/a", "https://www.sec.gov.evil.com/"):
         with pytest.raises(sec_client.SecAccessError, match="Not an SEC address"):
             client.get(url)

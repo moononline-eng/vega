@@ -1,7 +1,7 @@
 """LLM research, stop 1: count filings, fetch the reports, make the sentence sheet.
 
 Run from the project folder:  .\\.venv\\Scripts\\python prepare_llm_reports.py
-Needs the environment variable SEC_CONTACT. Fetches no prices and costs nothing.
+Needs SEC_CONTACT in the .env file. Fetches no prices and costs nothing.
 Finished parts are saved in data_llm/ and are not fetched again.
 """
 
