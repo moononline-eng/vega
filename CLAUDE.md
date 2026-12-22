@@ -38,8 +38,8 @@ stock beats SPY over the next 5 trading days? Assume no until the data shows oth
 Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/evaluation.md`.
 
 - **Research only:** no trading, broker connection or real orders.
-- **Stage 2:** the real test is built. Only its first batch of 20 reports is approved
-  (at most $0.75, once, `run_first_batch.py`). Rules in `docs/llm/real_test.md`; they never
+- **Stage 2:** the real test is built. Only its first batch of 20 reports was approved,
+  and it is done (`run_first_batch.py`). Never send it again. Rules in `docs/llm/real_test.md`; they never
   change after results. Until the user approves the rest: no other paid calls, no other
   post-cutoff reports, and no post-cutoff prices, returns, scores or reasons. Prices are only fetched for
   the pre-cutoff pilot reports, and no correlation is calculated from them.

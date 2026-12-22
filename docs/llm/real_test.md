@@ -89,6 +89,22 @@ batch service.
   itself would have to change, everything stops and the user decides.
 - **Afterwards** everything stops, whatever the result, until the user approves the rest.
 
+### Result of the first batch (2026-12-23)
+- **Format and cost:** 20 of 20 answers were valid and at the batch price. Input tokens were
+  exactly the API's free count: 269,964 in, 1,943 out. Cost $0.1398, total so far $0.8712.
+  No score, reason, price or return was shown.
+- **Opened:** 56 filings, 17 of them from before the cutoff. None was unreadable.
+- **Skipped:** 2 of the 22 drawn companies, EOG Resources and Berkshire Hathaway, have no
+  counted report at all. The locked rule doesn't recognise their income statements in any
+  quarter. For CenterPoint Energy one quarter was missed in the same way.
+- **Pages saved as pictures:** Prologis and CenterPoint Energy have the text behind pictures of
+  the pages, so the words and numbers are there but the table rows are not. The word lists
+  then also read table text as sentences.
+- **Another document:** Prologis' Exhibit 99.1 is a long supplement, 114,493 characters.
+- Nothing was changed because of this. The locked rule and the 20 reports stay as they are.
+- **Estimate for the rest:** about $18, with a range of $14 to $23, for about 2,620 reports.
+  The number of reports is probably lower, because of companies that are never counted.
+
 ## What the trial and the simulations showed (2026-12-23)
 - **Simulations:** see `docs/llm/simulation.md`.
 - **Trial:** prices and dates of the 20 pilot reports were checked with `check_prices.py`.
