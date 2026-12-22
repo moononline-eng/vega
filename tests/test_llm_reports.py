@@ -198,6 +198,15 @@ def test_amended_and_follow_up_filings_are_set_aside() -> None:
     assert set_aside == [follow_up, amended]
 
 
+def test_an_amended_filing_far_from_any_report_is_still_set_aside() -> None:
+    first = filing(utc(2025, 1, 10), number=1)
+    amended = filing(utc(2025, 4, 10), form="8-K/A", number=2)
+    later = filing(utc(2025, 5, 1), number=3)
+    counted, set_aside = filings.first_reports([first, amended, later])
+    assert counted == [first, later]
+    assert set_aside == [amended]
+
+
 # --- Opening filings -----------------------------------------------------------
 
 
