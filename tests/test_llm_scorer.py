@@ -436,7 +436,7 @@ def pilot_reports() -> list[run_pilot.PilotReport]:
 
 
 def trial_answer(model: str) -> Answer:
-    low, high = run_pilot.expected_input(model, run_pilot.make_trial_report())
+    low, high = run_pilot.expected_input(model)
     return Answer(GOOD, "end_turn", model, round((low + high) / 2), 50)
 
 
@@ -474,7 +474,7 @@ def test_the_trial_alone_makes_one_call_per_model(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("problem", ["invalid", "few tokens", "many tokens", "long answer"])
 def test_a_strange_trial_stops_everything(tmp_path: Path, problem: str) -> None:
-    low, high = run_pilot.expected_input(HAIKU_45, run_pilot.make_trial_report())
+    low, high = run_pilot.expected_input(HAIKU_45)
     text, tokens, output = GOOD, round(low) + 1, 200
     if problem == "invalid":
         text = "Hello"

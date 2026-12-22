@@ -101,6 +101,12 @@ not fit in the $5 limit.
 one made-up report per model and stops if the answer, tokens or cost differ clearly from
 the estimate. No scores are printed until the user has scored 3 of the reports.
 
+**Token check:** the first trial call used 2,822 tokens, just above the 2,810 that Claude had
+set as the limit, so the program stopped. The API's free token counting showed why: the
+made-up report is almost only numbers, with 2.0 characters per token. The 20 real reports
+have 3.5 with Haiku 4.5 and 2.6 with Haiku 5.5, so the pilot should cost about $0.65 + $0.09,
+less than estimated. The trial is now compared with the exact count, within 5%.
+
 **Why a report costs about 20% more in the full test:** the estimate uses a longer average
 report, 39,844 characters instead of 33,531. The pilot is only 20 reports, and few of them
 are very long. The larger group has one of 230,250 characters; without it the average is

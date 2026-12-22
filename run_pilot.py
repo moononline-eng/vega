@@ -20,7 +20,6 @@ from pathlib import Path
 from vega_llm.api_client import ApiClient, Client
 from vega_llm.budget import DOLLAR, Budget, call_cost
 from vega_llm.manipulation import TRICKS, is_fooled
-from vega_llm.prompt import SYSTEM_PROMPT, make_user_message
 from vega_llm.scorer import MODEL_SETTINGS, Result, Scorer, highest_cost, make_request
 
 FOLDER = Path("data_llm")
@@ -32,10 +31,9 @@ PILOT_LIMIT = 2_690_000_000
 # New accounts can have low limits, and a rejected call is counted at its highest cost.
 TOKENS_PER_MINUTE = 100_000
 
-# What the estimate assumes: 2.5 to 4 characters per token, and 30% more tokens for
-# Haiku 5.5. The API adds a short text about the answer format, at most about 500 tokens.
-TOKEN_FACTOR = {"claude-haiku-4-5-20251001": 1.0, "claude-haiku-5-5": 1.3}
-FORMAT_TOKENS = 500
+# The trial report's size according to the API's free token counting, on 2026-12-22.
+# The real call may differ by at most 5%.
+TRIAL_TOKENS = {"claude-haiku-4-5-20251001": 2822, "claude-haiku-5-5": 3404}
 MOST_OUTPUT_TOKENS = 200
 
 
@@ -89,16 +87,14 @@ def highest_total(reports: list[PilotReport]) -> int:
     return total
 
 
-def expected_input(model_id: str, report_text: str) -> tuple[float, float]:
-    """The lowest and highest number of input tokens that fit the estimate."""
-    size = len(SYSTEM_PROMPT) + len(make_user_message(report_text))
-    factor = TOKEN_FACTOR[model_id]
-    return size / 4 * factor, (size / 2.5 + FORMAT_TOKENS) * factor
+def expected_input(model_id: str) -> tuple[float, float]:
+    """The lowest and highest number of input tokens the trial may use."""
+    return TRIAL_TOKENS[model_id] * 0.95, TRIAL_TOKENS[model_id] * 1.05
 
 
-def check_trial(result: Result, report_text: str) -> None:
+def check_trial(result: Result) -> None:
     """Stop if the answer, the tokens or the cost differ clearly from the estimate."""
-    low, high = expected_input(result.model, report_text)
+    low, high = expected_input(result.model)
     print(f"  {result.model}: valid answer: {result.error is None}, "
           f"{result.input_tokens} input tokens (expected {low:.0f} to {high:.0f}), "
           f"{result.output_tokens} output tokens (at most {MOST_OUTPUT_TOKENS}), "
@@ -128,7 +124,7 @@ def run(
         print("Trial with a made-up report")
         trial = make_trial_report()
         for model_id in MODEL_SETTINGS:
-            check_trial(scorer.score(model_id, trial, MADE_UP_DATE, 1), trial)
+            check_trial(scorer.score(model_id, trial, MADE_UP_DATE, 1))
         if only_trial:
             return
 
