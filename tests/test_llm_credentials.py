@@ -7,7 +7,7 @@ import pytest
 
 from vega_llm.credentials import CredentialError, read_credential
 
-SECRET = "made-up-secret-$HOME-123"
+SECRET = "made-up-secret-${HOME}-123"
 
 
 def write(tmp_path: Path, content: bytes) -> Path:
