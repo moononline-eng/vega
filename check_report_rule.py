@@ -3,7 +3,8 @@
 Run from the project folder:
     .\\.venv\\Scripts\\python check_report_rule.py build    filings used to write the rule
     .\\.venv\\Scripts\\python check_report_rule.py show     also used, after a first version failed
-    .\\.venv\\Scripts\\python check_report_rule.py final    20 new filings for the user
+    .\\.venv\\Scripts\\python check_report_rule.py final    also used, after a second version failed
+    .\\.venv\\Scripts\\python check_report_rule.py last     20 new filings for the user
 
 Each set has pairs of filings that a company made within 45 days, where one is often a
 short notice, and other filings picked at random. Filings are fetched once and saved.
@@ -24,8 +25,8 @@ from vega_llm.sec_client import SecClient
 
 FOLDER = Path("data_llm") / "rule_check"
 SEED = 45
-PAIRS = {"build": 10, "show": 5, "final": 5}
-SINGLES = {"build": 10, "show": 10, "final": 10}
+PAIRS = {"build": 10, "show": 5, "final": 5, "last": 5}
+SINGLES = {"build": 10, "show": 10, "final": 10, "last": 10}
 LAST_DAY = date(2025, 7, 31)
 
 
@@ -57,7 +58,7 @@ def pick_sets(client: SecClient) -> dict[str, list[Filing]]:
     generator.shuffle(pairs)
     generator.shuffle(singles)
     sets: dict[str, list[Filing]] = {}
-    for name in ("build", "show", "final"):
+    for name in ("build", "show", "final", "last"):
         sets[name] = []
         for _ in range(PAIRS[name]):
             sets[name].extend(pairs.pop())

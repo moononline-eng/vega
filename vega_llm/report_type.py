@@ -10,10 +10,9 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from vega_llm.filings import ORIGINAL_FORM, Filing
-from vega_llm.sentences import CELL_SEPARATOR
 
-# An income statement fits in this many table rows.
-STATEMENT_ROWS = 80
+# An income statement fits in this many characters.
+STATEMENT_LENGTH = 6000
 
 # Results older than this are old figures shown again, not news.
 LONGEST_DELAY = timedelta(days=75)
@@ -27,20 +26,19 @@ SHORTEST_DELAY = timedelta(days=7)
 OLD_DATE_MENTIONS = 3
 RECENT_QUARTER = "recent quarter"
 
-# Each pattern is searched in the first cell of a table row, in small letters.
-ROW_PATTERNS = {
-    "revenue": re.compile(
-        r"\b(revenues?|net sales|sales|net interest income|premiums)\b"
-    ),
-    "costs": re.compile(r"\b(costs?|expenses?|provision for|benefits and claims|losses)\b"),
-    "net income": re.compile(r"\bnet (income|earnings|loss|\(loss\)|\(income\))|\bprofit\b"),
-    "earnings per share": re.compile(
-        r"\bper\b.{0,40}\b(share|unit)|^(basic|diluted|assuming dilution)\b|\beps\b"
-    ),
+# An amount, such as "$1,234", "(0.35)" or "—". Not "4.0%", which is a change.
+AMOUNT = r"[$( ]*(?:\d[\d,]*(?:\.\d+)?(?![\d,.]*\s*\)?\s*%)|—|–)\)?"
+# A label, at most 120 more characters without digits, and then two amounts in a row:
+# this period and an earlier one. It works in tables and in page images, where the
+# text has no rows. Sentences don't have two amounts in a row.
+TWO_AMOUNTS = rf"[^\d%\n]{{0,120}}?[ |]{AMOUNT}[ |]+{AMOUNT}"
+PARTS = {
+    "revenue": r"\b(?:revenues?|sales|net interest income|premiums)\b",
+    "costs": r"\b(?:costs?|expenses?|provision for|benefits|claims|losses)\b",
+    "net income": r"\b(?:net (?:income|earnings|loss|\(loss\)|\(income\))|profit)",
+    "earnings per share": r"\b(?:per (?:\w+ ){0,3}(?:share|unit)|basic|diluted|dilution|eps)\b",
 }
 
-# An amount, such as "$1,234" or "(0.35)". A cell like "(4.0)%" is a change, not an amount.
-AMOUNT = re.compile(r"\d[^%]*$")
 
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 # "March 31, 2025", "31 March 2025", and "ended March 31" with the year somewhere else.
@@ -58,33 +56,23 @@ class Classification:
     period_end: date | None
 
 
-def has_amount(cells: list[str]) -> bool:
-    for cell in cells:
-        if AMOUNT.search(cell) is not None:
-            return True
-    return False
-
-
 def find_statement(text: str) -> tuple[str, ...]:
     """The parts missing from the most complete income statement. Empty if none."""
-    rows = []
-    for line in text.splitlines():
-        if CELL_SEPARATOR in line:
-            rows.append(line)
-    # For each part, the latest row where it was found.
+    found = []
+    for part in PARTS:
+        for match in re.finditer(PARTS[part] + TWO_AMOUNTS, text, re.IGNORECASE):
+            found.append((match.start(), part))
+    found.sort()
+
+    # For each part, the latest place where it was found.
     last_seen: dict[str, int] = {}
-    fewest = tuple(ROW_PATTERNS)
-    for index in range(len(rows)):
-        cells = rows[index].split(CELL_SEPARATOR)
-        if not has_amount(cells[1:]):
-            continue
-        for part in ROW_PATTERNS:
-            if ROW_PATTERNS[part].search(cells[0].lower()) is not None:
-                last_seen[part] = index
+    fewest = tuple(PARTS)
+    for position, part in found:
+        last_seen[part] = position
         missing = []
-        for part in ROW_PATTERNS:
-            if part not in last_seen or index - last_seen[part] >= STATEMENT_ROWS:
-                missing.append(part)
+        for name in PARTS:
+            if name not in last_seen or position - last_seen[name] > STATEMENT_LENGTH:
+                missing.append(name)
         if len(missing) < len(fewest):
             fewest = tuple(missing)
     return fewest
@@ -121,17 +109,21 @@ def find_dates(text: str, filed_on: date) -> list[date]:
 
 
 def find_period_end(text: str, filed_on: date) -> date | None:
-    """The quarter end that the text names most often. None if it is unknown.
+    """The quarter end that the text is about. None if it is unknown.
 
-    A report names its own quarter in every table. If two dates are named equally
-    often, the later one counts, because the other is an earlier period.
+    A report names its own quarter and earlier ones in every table, about equally
+    often. So it is the latest date that is named at least half as often as the most
+    common one. A later date in a footnote is named much less.
     """
     counts: dict[date, int] = {}
     for day_found in find_dates(text, filed_on):
         counts[day_found] = counts.get(day_found, 0) + 1
+    if len(counts) == 0:
+        return None
+    most = max(counts.values())
     best = None
     for day_found in sorted(counts):
-        if best is None or counts[day_found] >= counts[best]:
+        if counts[day_found] * 2 >= most:
             best = day_found
     if best is not None and is_old(best, filed_on) and counts[best] < OLD_DATE_MENTIONS:
         return None
@@ -147,7 +139,7 @@ def classify(texts: list[str], filed_on: date) -> Classification:
 
     The text with the most complete income statement decides.
     """
-    fewest = tuple(ROW_PATTERNS)
+    fewest = tuple(PARTS)
     best_text = "\n".join(texts)
     for text in texts:
         missing = find_statement(text)

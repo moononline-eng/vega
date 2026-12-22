@@ -51,7 +51,7 @@ def test_row_labels_without_numbers_are_not_enough() -> None:
 
 
 def test_the_parts_must_be_close_together_and_in_one_document() -> None:
-    filler = "Other row | 1\n" * 80
+    filler = "Other row | 1\n" * 500
     text = report(without="revenue")
     assert not classify([STATEMENT["revenue"] + "\n" + filler + text], FILED).is_full_report
     assert not classify([HEADING + "\n" + STATEMENT["revenue"], text], FILED).is_full_report
@@ -101,9 +101,44 @@ def test_quarter_end_is_the_date_named_most_often() -> None:
     # Found in Amcor's report: a footnote named a later date once.
     text = (
         "quarter ended December 31, 2024\nended December 31, 2023\n"
-        "Six Months Ended | December 31, | 2024\nfive trading days ended January 28, 2025"
-    )
+        "Six Months Ended | December 31, | 2024\n"
+    ) * 6 + "five trading days ended January 28, 2025"
     assert find_period_end(text, date(2025, 2, 4)) == date(2024, 12, 31)
+
+
+def test_two_dates_named_about_equally_often_give_the_later_one() -> None:
+    # Found in Target's report: last year's date was named 32 times, its own 31 times.
+    text = "ended February 3, 2024\n" * 32 + "ended February 1, 2025\n" * 31
+    assert find_period_end(text, date(2025, 3, 4)) == date(2025, 2, 1)
+    few = "ended March 31, 2025\n" * 3 + "ended April 4, 2025\n"
+    assert find_period_end(few, FILED) == date(2025, 3, 31)
+
+
+def test_page_images_without_table_rows_are_read_too() -> None:
+    # Found in the reports of Ford, Apollo and Corteva: each page is one line of text.
+    text = (
+        "Three Months Ended March 31, 2025 2024 Total revenues 158,057 176,191 Costs and "
+        "expenses Cost of sales 134,397 150,550 Net income/(loss) (2,152) 4,329 "
+        "Diluted income/(loss) $ (0.49) $ 1.08"
+    )
+    assert classify([text], FILED).is_full_report
+
+
+def test_a_label_does_not_take_the_amounts_of_the_next_row() -> None:
+    text = "(In millions, except per share amounts)\n" + report(without="earnings per share")
+    text += "\nper share data\nOther row | 1 | 2"
+    assert classify([text], FILED).missing == ("earnings per share",)
+
+
+def test_a_company_name_with_a_full_stop_is_allowed_in_a_label() -> None:
+    # Found in Biogen's report.
+    text = report().replace("Net income |", "Net income attributable to Biogen Inc. |")
+    assert classify([text], FILED).is_full_report
+
+
+def test_a_single_amount_is_not_a_statement() -> None:
+    text = report().replace(" | $90", "")
+    assert classify([text], FILED).missing == ("revenue",)
 
 
 def test_a_report_without_dates_still_counts() -> None:
