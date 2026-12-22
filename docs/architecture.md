@@ -2,7 +2,7 @@
 
 These are the decisions approved for milestone 1. Settings, data, validation,
 the strategy signal, execution, the backtest loop, currency, metrics and the
-success check exist so far. The report is still to be built. Update this file when a decision changes.
+success check and the report exist. Update this file when a decision changes.
 
 ## Modules
 
@@ -18,6 +18,7 @@ success check exist so far. The report is still to be built. Update this file wh
 | `currency.py` | Convert between SEK and USD |
 | `metrics.py` | Calculate return, Sharpe ratio and drawdown |
 | `evaluation.py` | Check the user's success criterion |
+| `runs.py` | Put the modules together for one run of strategy and benchmark |
 | `report.py` | Write the summary, trade list and chart |
 
 The strategy only sees prices and only returns a decision. It knows nothing
@@ -215,6 +216,9 @@ from the highest value so far, so the two are not the same number.
 
 The first live test uses 1,000 SEK to test the software, not profitability. The
 minimum fee weighs heavily there: $1 on a trade of about $100 is about 1%.
+
+One reference run without any costs is only used to measure how much the costs
+reduce the final value in the other runs.
 
 The last three are robustness checks, not tuning. They are logged in
 `docs/experiments.md` and never used to change the strategy.

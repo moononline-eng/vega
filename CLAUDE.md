@@ -13,6 +13,8 @@ Design decisions and their reasons are in `docs/architecture.md`.
 - Run the tests: `.\.venv\Scripts\python -m pytest`
 - Install packages: `.\.venv\Scripts\python -m pip install -r requirements-lock.txt`
 - Validate the data: `.\.venv\Scripts\python check_data.py`
+- Run all backtests (development data only): `.\.venv\Scripts\python run_backtest.py`
+- Stage files by name with git, never `git add .`: price data must not be committed
 - After changing packages, update both `requirements.txt` and `requirements-lock.txt`
 
 ## Milestone 1
