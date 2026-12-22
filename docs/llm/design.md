@@ -99,7 +99,7 @@ not fit in the $5 limit.
 
 **Pilot run:** the user approved at most $2.69, which `run_pilot.py` enforces. It starts with
 one made-up report per model and stops if the answer, tokens or cost differ clearly from
-the estimate. No scores are printed until the user has scored 3 of the reports.
+the estimate. It prints no scores.
 
 **Token check:** the first trial call used 2,822 tokens, just above the 2,810 that Claude had
 set as the limit, so the program stopped. The API's free token counting showed why: the
@@ -107,9 +107,9 @@ made-up report is almost only numbers, with 2.0 characters per token. The 20 rea
 have 3.5 with Haiku 4.5 and 2.6 with Haiku 5.5, so the pilot should cost about $0.65 + $0.09,
 less than estimated. The trial is now compared with the exact count, within 5%.
 
-## Pilot result (2026-12-22), without scores
-Prompt version 2. The scores and how much they vary are held back until the user has
-scored 3 reports.
+## Pilot result (2026-12-22)
+Prompt version 2. No prices or returns were used, so this says nothing about whether the
+scores predict anything. `show_pilot.py` shows every score and reason.
 
 | | Haiku 4.5 | Haiku 5.5 |
 |---|---|---|
@@ -122,6 +122,24 @@ scored 3 reports.
 
 Total $0.7314 of the $5. The new estimate uses the measured tokens per character and
 answer lengths. Three tricks, each tried once, don't prove that a model can't be fooled.
+
+| Scores | Haiku 4.5 | Haiku 5.5 |
+|---|---|---|
+| Average of 60 scores (lowest, highest) | +2.50 (-7, +8) | +0.92 (-7, +7) |
+| Scores above / at / below 0 | 41 / 2 / 17 | 39 / 0 / 21 |
+| All 3 calls gave the same score | 10 of 20 reports | 8 of 20 reports |
+| Largest gap between identical calls | 4 | 3 |
+| Standard deviation between identical calls | 0.70 | 0.76 |
+| Standard deviation between reports | 4.81 | 4.56 |
+
+- **Between the models:** same direction for 18 of 20 reports, rank correlation 0.93.
+  Haiku 4.5 is more positive. They differ most on Chubb (+5.7 and 0.0).
+- **Baselines:** our list gave 12 reports a positive and 8 a negative score. VADER gave all 20
+  a positive one. Rank correlation with the models is 0.33 and 0.19 for our list, and -0.12 and
+  -0.18 for VADER. With 20 reports these are very uncertain.
+- **AI-assisted (Google) scores:** three reports were scored by the user with help from
+  Google's AI. They are not human scores. The reports are from early 2025, so that AI may
+  have known what happened to the shares. They must not be used to judge Claude.
 
 **Why a report costs about 20% more in the full test:** the estimate uses a longer average
 report, 39,844 characters instead of 33,531. The pilot is only 20 reports, and few of them

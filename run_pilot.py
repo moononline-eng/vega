@@ -6,7 +6,7 @@ Run from the project folder:
     .\\.venv\\Scripts\\python run_pilot.py --paid    PAID: the trial, the tricks and all reports
 
 Saved answers are used again, so a stopped run can continue without paying twice.
-No scores are printed, because the user scores 3 of the reports first.
+No scores are printed here. show_pilot.py shows them.
 """
 
 import csv
