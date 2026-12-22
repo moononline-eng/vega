@@ -8,7 +8,7 @@ stopped program can continue.
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -37,6 +37,8 @@ class Collected:
 
     answers: int
     unanswered: dict[str, int]
+    # How many answers had each price level, according to the API.
+    tiers: dict[str, int] = field(default_factory=dict, compare=False)
 
 
 class BatchScorer:
@@ -121,6 +123,7 @@ class BatchScorer:
         budget = self.scorer.budget
         answers = 0
         unanswered: dict[str, int] = {}
+        tiers: dict[str, int] = {}
         for name in state["requests"]:
             call = state["requests"][name]["call"]
             identity = state["requests"][name]["identity"]
@@ -128,6 +131,8 @@ class BatchScorer:
             kind = "no result" if name not in results else results[name].kind
             if kind == "succeeded":
                 answers += 1
+                tier = str(results[name].answer.tier)
+                tiers[tier] = tiers.get(tier, 0) + 1
             else:
                 unanswered[kind] = unanswered.get(kind, 0) + 1
             if call not in budget.open_calls:
@@ -141,7 +146,7 @@ class BatchScorer:
                 budget.settle(call, 0)
             # Without a result, the highest cost stays counted.
         self.path.unlink()
-        return Collected(answers, unanswered)
+        return Collected(answers, unanswered, tiers)
 
     def set_batch_id(self, batch_id: str) -> None:
         """After a lost connection: the batch exists, with this ID."""

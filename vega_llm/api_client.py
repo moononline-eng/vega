@@ -27,6 +27,8 @@ class Answer:
     model: str
     input_tokens: int
     output_tokens: int
+    # The price level the API says it used, "batch" or "standard".
+    tier: str | None = None
 
 
 class Client(Protocol):
@@ -78,6 +80,7 @@ def read_message(message: Any) -> Answer:
         model=message.model,
         input_tokens=usage.input_tokens + cached,
         output_tokens=usage.output_tokens,
+        tier=usage.service_tier,
     )
 
 
@@ -100,6 +103,17 @@ class ApiClient:
         except anthropic.AnthropicError as error:
             raise hide_details(error) from None
         return read_message(message)
+
+    def count_tokens(self, request: dict[str, Any]) -> int:
+        """The API's own count of the input tokens. Free, and gives no answer."""
+        counted = {}
+        for name in request:
+            if name != "max_tokens":
+                counted[name] = request[name]
+        try:
+            return self.client.messages.count_tokens(**counted).input_tokens
+        except anthropic.AnthropicError as error:
+            raise hide_details(error) from None
 
     def create_batch(self, requests: list[tuple[str, dict[str, Any]]]) -> str:
         """Hand in many requests at once and return the batch's ID."""

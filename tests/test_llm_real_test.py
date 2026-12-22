@@ -302,6 +302,7 @@ def test_a_weak_edge_is_called_weak() -> None:
         found = Measure(0.04, 0.01, high)
         verdict = Verdict(EDGE, found, found, 0.01, 10, 5, 4.0, (), 0, found, None)
         assert "in pairs: can't be calculated" in run_real_test.describe(verdict, [])
+        assert "Interval for c: +1.00% to" in run_real_test.describe(verdict, [])
         assert ("edge is weak" in run_real_test.describe(verdict, [])) is expected
 
 
