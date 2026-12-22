@@ -64,6 +64,9 @@ class Verdict:
     effective_weeks: float
     missing: tuple[str, ...]
     without_list_words: int
+    # Extra figures from the user. They never decide the outcome.
+    top_interval: Measure
+    paired_weeks: Measure | None
 
 
 def t_quantile(probability: float, freedom: float) -> float:
@@ -184,6 +187,29 @@ def average_of_top(scores: np.ndarray, returns: np.ndarray) -> float:
     return total / places
 
 
+def top_interval(
+    scores: np.ndarray, returns: np.ndarray, weeks: np.ndarray, limit: float
+) -> Measure:
+    """The average of the top 20% with an interval, from leaving out one week at a time."""
+    value = average_of_top(scores, returns)
+    names = np.unique(weeks)
+    squares = 0.0
+    for week in names:
+        kept = weeks != week
+        squares += (average_of_top(scores[kept], returns[kept]) - value) ** 2
+    error = math.sqrt((len(names) - 1) / len(names) * squares)
+    return Measure(value, value - limit * error, value + limit * error)
+
+
+def paired_interval(table: np.ndarray, weeks: np.ndarray) -> Measure | None:
+    """The main correlation with calendar weeks joined two and two. None if too few."""
+    sums = week_sums(table, weeks // 2)
+    effective = effective_weeks(sums)
+    if effective < 3:
+        return None
+    return measure(correlations, sums, t_quantile(0.5 + CONFIDENCE / 2, effective - 1))
+
+
 def decide(correlation: Measure, beyond: Measure, top_return: float, missing: float) -> str:
     """The user's rules. An edge that meets all three conditions comes first."""
     if missing > MOST_MISSING:
@@ -259,6 +285,10 @@ def judge(rows: list[Row], allow_returns: bool = False) -> Verdict:
     correlation, beyond, top, weeks, effective = measure_all(
         data[:, 0], data[:, 1], data[:, 2], data[:, 3], data[:, 4], data[:, 5]
     )
+    # Calculated after everything that decides, and never given to decide().
+    limit = t_quantile(0.5 + CONFIDENCE / 2, effective - 1)
+    extra_top = top_interval(data[:, 0], data[:, 4], data[:, 5], limit)
+    ranks = rank_table([data[:, 0], data[:, 1], data[:, 2], data[:, 3], data[:, 4]])
     return Verdict(
         outcome=decide(correlation, beyond, top, len(missing) / len(rows)),
         correlation=correlation,
@@ -269,4 +299,6 @@ def judge(rows: list[Row], allow_returns: bool = False) -> Verdict:
         effective_weeks=effective,
         missing=tuple(missing),
         without_list_words=len(complete) - len(known),
+        top_interval=extra_top,
+        paired_weeks=paired_interval(ranks, data[:, 5]),
     )

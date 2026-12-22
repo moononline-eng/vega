@@ -1,8 +1,11 @@
 # LLM research, stage 2: rules of the real test
 
 Decided by the user on 2026-12-22, before any locked report was opened and before any
-price or return was downloaded. Written and committed before the code. The test is built
-but not run. The user still has to choose the model, approve the cost and start it.
+price or return was downloaded. Written and committed before the code.
+
+**Model, chosen by the user on 2026-12-23: `claude-haiku-4-5-20251001`.** Only the first batch
+of 20 reports is approved (section below). The user still has to approve the cost of the
+rest and start it.
 
 ## The user's rules
 - **Main measure:** rank correlation between Claude's score and the return above SPY. One
@@ -23,8 +26,8 @@ These rules replace the earlier drafts "Claude must beat all three baselines" an
 useful edge".
 
 ## Definitions that the rules need
-Written by Claude, because the rules can't be calculated without them. The user approves
-or changes them before the test is run.
+Written by Claude, because the rules can't be calculated without them. All 12 were approved
+by the user on 2026-12-23, before any post-cutoff report was opened.
 
 1. **Overlap between outcomes:** an interval such as 0.01 to 0.07 fits both "edge found" and
    "no strong edge". If a, b and c hold, the outcome is "edge found", and the report must
@@ -51,6 +54,40 @@ or changes them before the test is run.
 11. **Which reports:** filings in the lists saved on 2026-12-22 whose 5 trading days had
     passed by then, chosen by the locked full-report rule. Later filings are not added.
 12. **One run:** the test is run once, with one model.
+
+## Two extra figures that never decide the outcome
+Added by the user on 2026-12-23, before any post-cutoff report was opened. The final report
+shows both, clearly marked as extra. The outcome is calculated without them.
+
+1. **Interval for the average in rule c:** 95%, made like the main interval. The top 20% is
+   chosen again each time a week is left out.
+2. **Main correlation with weeks in pairs:** calendar weeks are joined two and two in a fixed
+   pattern, and one pair is left out at a time. It shows whether returns that overlap into
+   the next week matter. If there are too few pairs, the report says that it can't be
+   calculated.
+
+## First batch: 20 reports
+Approved by the user on 2026-12-23. It is the first part of the same single run (definition
+12), not a trial that can be repeated. Its purpose is to check format and cost with the real
+batch service.
+
+- **Choice:** the companies are drawn in a fixed order, seed 20261225. Each gives its first
+  counted report. A company without one is skipped, and the next in the order is used.
+- **Opened:** a company's filings are opened from the oldest, and only until its first
+  counted report is found. Filings from the months just before the cutoff may be needed to see
+  whether a quarter was already reported.
+- **Problems:** a filing that should count but can't be read or has no usable press release
+  is listed, and stays missing in the real test. The next company is used for the batch.
+- **Cost:** at most $0.75 for this step, on top of what the pilot cost. The highest
+  possible cost of all 20 must fit before anything is sent.
+- **Checks:** one result per report, the right model, valid answers, input tokens within 5% of
+  the API's free count made beforehand, and the batch price.
+- **Hidden:** no scores, reasons, prices or returns are shown or downloaded.
+- **The answers count in the real test.** They are never asked for again, even if invalid.
+  A request that gets no answer at all may be sent again in the rest of the test.
+- **If something fails,** only the code that sends and receives may be fixed. If the request
+  itself would have to change, everything stops and the user decides.
+- **Afterwards** everything stops, whatever the result, until the user approves the rest.
 
 ## What the trial and the simulations showed (2026-12-23)
 - **Simulations:** see `docs/llm/simulation.md`.

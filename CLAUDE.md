@@ -38,13 +38,14 @@ stock beats SPY over the next 5 trading days? Assume no until the data shows oth
 Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/evaluation.md`.
 
 - **Research only:** no trading, broker connection or real orders.
-- **Stage 2:** the real test is built with made-up data but NOT run. Rules in
-  `docs/llm/real_test.md`; they never change after results. Until the user starts the test:
-  no paid calls, no post-cutoff reports, prices or returns. Prices are only fetched for
+- **Stage 2:** the real test is built. Only its first batch of 20 reports is approved
+  (at most $0.75, once, `run_first_batch.py`). Rules in `docs/llm/real_test.md`; they never
+  change after results. Until the user approves the rest: no other paid calls, no other
+  post-cutoff reports, and no post-cutoff prices, returns, scores or reasons. Prices are only fetched for
   the pre-cutoff pilot reports, and no correlation is calculated from them.
 - **Models:** `claude-haiku-4-5-20251001` is the main model, `claude-haiku-5-5` a
   comparison in the pilot. The scorer is model-independent, with a cutoff lock per
-  model. ONE model decides the real test; the user chooses it before any returns.
+  model. The user chose `claude-haiku-4-5-20251001` for the real test on 2026-12-23.
 - **Locks:** never open or score a locked report, or combine scores with returns,
   unless the user asks. Post-cutoff filings may be counted using only dates, company
   names and filing types.

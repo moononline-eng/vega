@@ -269,7 +269,8 @@ def test_the_program_waits_for_a_slow_batch(tmp_path: Path) -> None:
 
 
 def test_the_real_test_is_not_approved_and_runs_only_once(tmp_path: Path) -> None:
-    assert run_real_test.APPROVED_MODEL is None
+    # The user chose the model on 2026-12-23, but has not approved the rest of the test.
+    assert run_real_test.APPROVED_MODEL == HAIKU_45
     assert run_real_test.APPROVED_LIMIT is None
     result = tmp_path / "result.txt"
     with pytest.raises(LockedDataError, match="not approved"):
@@ -299,7 +300,8 @@ def test_a_weak_edge_is_called_weak() -> None:
 
     for high, expected in ((0.07, True), (0.09, False)):
         found = Measure(0.04, 0.01, high)
-        verdict = Verdict(EDGE, found, found, 0.01, 10, 5, 4.0, (), 0)
+        verdict = Verdict(EDGE, found, found, 0.01, 10, 5, 4.0, (), 0, found, None)
+        assert "in pairs: can't be calculated" in run_real_test.describe(verdict, [])
         assert ("edge is weak" in run_real_test.describe(verdict, [])) is expected
 
 

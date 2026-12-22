@@ -237,3 +237,55 @@ def test_a_report_without_listed_words_gets_the_middle_rank() -> None:
     rows[0] = replace(rows[0], our_list=0.650)  # the median of 0.501 to 0.799
     assert found.beyond_baselines == module.judge(rows, allow_returns=True).beyond_baselines
     assert found.without_list_words == 1
+
+
+# --- Extra figures, which never decide -------------------------------------------
+
+
+def test_the_top_interval_by_hand() -> None:
+    # The top 20% of 5 reports is one report. Weeks 1 to 5 hold one each, returns 5%, 3%,
+    # 2%, 1%, 0%. With one left out, 0.8 of a place remains, so the average is that of the
+    # best one left: 3% without the first, otherwise 5%.
+    scores = np.array([9.0, 8, 7, 6, 5])
+    returns = np.array([0.05, 0.03, 0.02, 0.01, 0.0])
+    found = judge.top_interval(scores, returns, np.arange(5), 2.0)
+    error = math.sqrt(4 / 5 * 0.02**2)
+    assert found.value == pytest.approx(0.05)
+    assert found.low == pytest.approx(0.05 - 2 * error)
+    assert found.high == pytest.approx(0.05 + 2 * error)
+
+
+def test_paired_weeks_are_the_same_as_renamed_weeks() -> None:
+    generator = np.random.default_rng(5)
+    columns = []
+    for _ in range(5):
+        columns.append(generator.normal(size=400))
+    table = judge.rank_table(columns)
+    weeks = np.repeat(np.arange(100, 140), 10)
+    found = judge.paired_interval(table, weeks)
+    by_hand = np.repeat(np.arange(20), 20)  # weeks 100 and 101 are the first pair
+    sums = judge.week_sums(table, by_hand)
+    assert found == judge.measure(judge.correlations, sums, judge.t_quantile(0.975, 19))
+    assert judge.paired_interval(table, np.repeat([1, 2], 200)) is None
+
+
+def test_the_extra_figures_never_decide(monkeypatch: pytest.MonkeyPatch) -> None:
+    for link in (0.0, 0.002, -0.002):
+        rows = made_up(600, link)
+        before = judge.judge(rows, allow_returns=True)
+        assert before.top_interval.low < before.top_return < before.top_interval.high
+        assert before.paired_weeks.value == pytest.approx(before.correlation.value)
+        for extreme in (Measure(-9, -9, -9), Measure(9, 9, 9)):
+            with monkeypatch.context() as changed:
+                changed.setattr(judge, "top_interval", always_gives(extreme))
+                changed.setattr(judge, "paired_interval", always_gives(extreme))
+                after = judge.judge(rows, allow_returns=True)
+            assert after.top_interval == extreme
+            assert after.outcome == before.outcome
+
+
+def always_gives(value: Measure):
+    def always(*_: object) -> Measure:
+        return value
+
+    return always

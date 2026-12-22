@@ -27,7 +27,8 @@ from vega_llm.real_test import (
 from vega_llm.scorer import Scorer
 from vega_llm.sec_client import SecClient
 
-APPROVED_MODEL: str | None = None
+# The model was chosen by the user on 2026-12-23. The limit for the rest is not approved yet.
+APPROVED_MODEL: str | None = "claude-haiku-4-5-20251001"
 # The total for the whole project, in nanodollars, including what is already spent.
 APPROVED_LIMIT: int | None = None
 
@@ -59,7 +60,16 @@ def describe(verdict: Verdict, notes: list[str]) -> str:
         f"({verdict.beyond_baselines.low:+.3f} to {verdict.beyond_baselines.high:+.3f})",
         f"c) Top 20% above SPY: {verdict.top_return:+.2%}, before costs",
         f"Reports without listed words: {verdict.without_list_words}",
+        "",
+        "Extra figures that did not decide the outcome:",
+        f"Interval for c: {verdict.top_interval.low:+.2%} to {verdict.top_interval.high:+.2%}",
     ]
+    paired = verdict.paired_weeks
+    if paired is None:
+        lines.append("Correlation with weeks in pairs: can't be calculated, too few pairs")
+    else:
+        lines.append(f"Correlation with weeks in pairs: {paired.value:+.3f} "
+                     f"({paired.low:+.3f} to {paired.high:+.3f})")
     if verdict.outcome == EDGE and verdict.correlation.high < STRONG_EDGE:
         lines.append(f"The edge is weak: the interval is entirely below {STRONG_EDGE}")
     lines.extend(["", "Missing:"])
