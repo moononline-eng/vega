@@ -1,0 +1,2 @@
+# The word lists are locked by a hash, so git must never change their line endings.
+vega_llm/words/*.txt text eol=lf

@@ -1,0 +1,46 @@
+# LLM research: the two baselines
+
+Claude must beat both in the real test. All rules below were written before any
+report was opened or scored.
+
+## Shared rules
+- Both read exactly the same sentences (`vega_llm/sentences.py`).
+- Table rows are left out, and so are pieces with fewer than 5 words.
+
+## A. VADER
+A published word list and rule set by C.J. Hutto and Eric Gilbert (2014). Its word list
+is used unchanged.
+
+- **License:** MIT, checked on 2026-12-22 in the official repository,
+  <https://github.com/cjhutto/vaderSentiment>. The notice is in `licenses/VADER.txt`.
+- **Long reports:** VADER is made for short texts, and its score goes to -1 or +1 on
+  long ones whatever they say. So each sentence is scored separately, and the report's
+  score is the plain average of all sentence scores, neutral sentences included.
+
+**Weaknesses**
+- Made for social media, not finance. It can see "share" or "interest" as positive.
+- A long report with much neutral text gets a score near 0.
+- It doesn't know whether results were better or worse than expected.
+
+## B. Our own finance word list
+Words are in `vega_llm/words/`, one exact form per line.
+
+- **Origin:** written by Claude from general finance knowledge, before any report was
+  opened. It was not copied from or checked against any published list.
+- **Score:** (positive - negative) / (positive + negative), counted over the whole
+  report. If no listed word is found, there is no score. It is never shown as 0.
+- **Negation:** "no", "not", "never", "without" and similar words, and words ending in
+  "n't", reverse a listed word up to 3 words later in the same sentence.
+- **Left out:** words that are usually neutral in reports, such as tax, cost, liability,
+  debt, risk and short.
+- **Lock:** the user labels 100 sentences. Sentences 1-50 may improve the list once.
+  Then it is locked with a version and hash, and measured on sentences 51-100.
+
+**Weaknesses**
+- It counts words, not meaning. "Expenses declined" is good news but counts as negative.
+- Words such as "record" and "raised" also have neutral uses ("record date").
+- Legal text about risks is negative in almost every report.
+- Companies choose their words, so reports sound better than the results are.
+- Claude wrote the list, so it is not fully independent of the model being tested.
+- It doesn't know whether results were better or worse than expected.
+- One person's labels on 50 sentences are a small and personal measure.
