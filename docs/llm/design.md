@@ -59,7 +59,41 @@ accident. Git ignores the file, and a test fails if git tracks it or ever has.
 ## Report text is data
 
 Text inside a report is never an instruction. The scorer sees only the report text and
-gets no tools. About 3 made-up reports per model try to manipulate the score.
+gets no tools. Three made-up reports per model try to manipulate the score
+(`vega_llm/manipulation.py`). A model is fooled if its score goes against the real news.
+
+## Scorer and budget
+- **Prompt** (`vega_llm/prompt.py`): version 1, fixed by a hash in the tests. Any change
+  needs a new version. The report stands between two tags whose ID comes from its text, so
+  a report can't contain its own end tag.
+- **Settings:** thinking is off for both models, so the short reason is the only
+  reasoning. Haiku 5.5 uses effort "medium", its default. The scores may therefore be
+  worse than the models could reach, but they are cheaper and the models are alike.
+- **Answers** (`vega_llm/scorer.py`): saved in `data_llm/answers/` with model, prompt
+  version, date, tokens and cost. Invalid ones are saved as invalid and never asked again.
+- **Budget** (`vega_llm/budget.py`): before a call, its highest possible cost is written to
+  `data_llm/costs.jsonl`: one token per byte plus the longest answer. The real cost replaces
+  it afterwards. A call without an answer, such as a timeout, stays at the highest cost and
+  is not repeated automatically.
+- **Connection** (`vega_llm/api_client.py`): only opens with an explicit approval flag, which
+  `run_pilot.py` sets when it is started with `--paid`.
+- **Not tested yet:** the real API. The tests use a fake one, so the first paid calls
+  may reveal problems. Prices are typed in by hand and must be checked before each run.
+
+## Cost estimate (2026-12-22)
+Prices from <https://platform.claude.com/docs/en/about-claude/pricing>. Report lengths are
+real: 33,531 characters on average in the pilot, and 39,844 in 92 saved reports from
+before the cutoff. Not known: characters per token. 3 is assumed, with 4 and 2.5 as the
+range, and 30% more tokens for Haiku 5.5. An answer is assumed to be 100 tokens.
+
+| | Haiku 4.5 | Haiku 5.5 |
+|---|---|---|
+| Pilot: 20 reports x 3, and 3 tricks | $0.74 ($0.56-0.88) | $0.10 ($0.07-0.11) |
+| Full test, each report once | $38 ($29-45), 2,653 reports | $1.83 ($1.39-2.19), 984 reports |
+| Full test at the half-price batch rate (not built) | $19 ($14-23) | $0.92 ($0.70-1.09) |
+
+The highest possible cost of the whole pilot is $2.69. The full test with Haiku 4.5 does
+not fit in the $5 limit. The numbers of reports are only a guide (see below).
 
 ## Text extraction: problems found in real reports (2026-12-22)
 

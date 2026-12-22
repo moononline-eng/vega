@@ -24,6 +24,9 @@ Design decisions and their reasons are in `docs/architecture.md`.
 - Stage files by name with git, never `git add .`: price data must not be committed
 - After changing packages, update both `requirements.txt` and `requirements-lock.txt`
 
+- Cost estimate for the LLM pilot, free: `.\.venv\Scripts\python run_pilot.py`. **Never add
+  `--paid` unless the user has approved it.**
+
 ## LLM research, stage 1
 Can Claude read an earnings press release and give a score that predicts whether the
 stock beats SPY over the next 5 trading days? Assume no until the data shows otherwise.

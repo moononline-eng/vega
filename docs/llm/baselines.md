@@ -70,6 +70,28 @@ Written and committed on 2026-12-22 before any agreement was calculated.
 - Five sentences come from each report and resemble each other, so the true uncertainty
   is somewhat larger than the intervals show.
 
+### Result (2026-12-22, sentences 51-100)
+The user marked 22 positive, 6 negative, 15 neutral and 7 "do not understand". The 7 are
+left out, which leaves 43. Shares with 95% intervals:
+
+| | Our list | VADER | Always neutral |
+|---|---|---|---|
+| **Total** | 23 of 43 = 53% (39-67%) | 20 of 43 = 47% (33-61%) | 15 of 43 = 35% (22-50%) |
+| Positive | 11 of 22 = 50% (31-69%) | 16 of 22 = 73% (52-87%) | 0 of 22 |
+| Negative | 2 of 6 = 33% (10-70%) | 0 of 6 = 0% (0-39%) | 0 of 6 |
+| Neutral | 10 of 15 = 67% (42-85%) | 4 of 15 = 27% (11-52%) | 15 of 15 |
+
+Difference in total: our list minus always neutral +19 points (0 to +37), VADER minus
+always neutral +12 (-12 to +35), our list minus VADER +7 (-9 to +23).
+
+- Both baselines are weak. VADER is not shown to be better than always neutral, and our
+  list only barely.
+- VADER called no sentence negative. Six negative sentences are too few to judge.
+- "Always positive" would have agreed on 22 of 43 = 51%. This comparison was added
+  afterwards, because positive turned out to be the most common label.
+- Beating weak baselines is a low bar, so a win for Claude over them says little alone.
+- Nothing was changed after this result.
+
 **Weaknesses of our list**
 - It counts words, not meaning. "Expenses declined" is good news but counts as negative.
 - Words such as "record" and "raised" also have neutral uses ("record date").
