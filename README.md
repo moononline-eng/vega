@@ -3,7 +3,9 @@
 A personal trading research project. Milestone 1 is a backtester that compares
 one simple strategy honestly with buy-and-hold. It cannot place orders.
 
-**Status:** step 7 of 7 (report). Results are in `docs/experiments.md`.
+**Status:** milestone 1 is built. The 200-day strategy failed the success criterion on
+the development data, so it is not traded and the locked test is not run. See
+`docs/experiments.md` and `docs/weaknesses.md`.
 
 ## Setup (Windows PowerShell, Python 3.13)
 

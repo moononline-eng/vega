@@ -83,4 +83,8 @@ never as 0:
 
 ## Results
 
-None yet.
+**Development data, 2026-12-22: FAILED condition 2.** The yearly return was 7.51%,
+and at least 8.63% was needed. Conditions 1, 3 and 4 passed. Details are in
+`experiments.md`.
+
+By the rule above, the locked test is not run and the strategy is not traded.
