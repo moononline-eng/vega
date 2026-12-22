@@ -41,6 +41,9 @@ Words are in `vega_llm/words/`, one exact form per line.
   debt, risk and short.
 - **Lock:** the user labels 100 sentences. Sentences 1-50 may improve the list once.
   Then it is locked with a version and hash, and measured on sentences 51-100.
+- **Results to report:** total agreement and agreement for each label, for our list and
+  VADER, next to what "always neutral" would get. If most sentences are neutral, that
+  simple answer scores high, so beating it is the real test.
 
 **Weaknesses**
 - It counts words, not meaning. "Expenses declined" is good news but counts as negative.

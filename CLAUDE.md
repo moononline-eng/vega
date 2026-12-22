@@ -44,7 +44,11 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
 - **Our word list:** never choose words from pilot reports or stock returns. The user
   labels 100 sentences; never suggest or show labels. Sentences 1-50 improve the list
   once, then it is locked with a version and hash and measured on 51-100. No changes
-  after that.
+  after that. **Never open, print or read sentences or labels 51-100**
+  (`data_llm/labelling/`); only code that reports counts may use them. Report agreement
+  in total and per label, for both baselines and for "always neutral".
+- **Which filings count:** decided from the filing's own content only, never from later
+  filings. The rule in `docs/llm/evaluation.md` waits for the user's approval.
 - **Cost:** $5 in total for both models and all calls, enforced before each call. No
   paid call before the user approves a new estimate. The user creates the API key,
   `VEGA_ANTHROPIC_API_KEY` in `.env`.

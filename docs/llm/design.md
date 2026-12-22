@@ -68,7 +68,7 @@ gets no tools. About 3 made-up reports per model try to manipulate the score.
 | Corteva | Page images with hidden text behind them: each page was one line, with its bullet points run together | A bullet inside a line starts a new line |
 | Evergy, Ralph Lauren | A page break cut sentences in half | The halves are joined before sentences are split |
 | Evergy | Two dashes that mean zero were lost in a table | A dash only counts as a bullet in front of text |
-| Alexandria | One 230,000-character exhibit would have filled about half of the sentences to label | Each practice report gives 10 sentences |
+| Alexandria | One 230,000-character exhibit would have filled about half of the sentences to label | Each practice report gives 5 sentences to each half |
 
 Afterwards, separate code compared every visible character of all 30 pages with the
 extracted text, and found no difference.
@@ -96,8 +96,45 @@ extracted text, and found no difference.
 "Detectable" means an 80% chance at the 95% level. The count is an upper limit: some
 filings may have no usable press release, which can't be seen without opening them.
 
-**Weakness of the 45-day rule:** some companies file a short notice under Item 2.02
-weeks before the real report. Then the notice is counted and the real report removed.
+**The 45-day rule has been withdrawn**, so the counts above are only a guide: some
+companies file a short notice under Item 2.02 weeks before the real report, and then the
+notice was counted. The new rule reads the filing, so its exact count is only known when
+the locked reports are opened.
+
+## Full report or short notice (2026-12-22)
+`check_report_rule.py` tries the rule on filings from before 2025-08-01, without the
+pilot and practice companies. Each group has pairs of close filings and random ones.
+
+| Version | Tried on | Wrong | Cause |
+|---|---|---|---|
+| 1 | 20 new filings | 4: Air Products, Kroger, AIG, Kenvue | Dates written in other ways; percentages counted as amounts |
+| 2 | 20 new filings | 4: Ford, Target, Apollo, Prologis | Page images without table rows; last year's date named most |
+| 3 | 20 new filings | 2: Henry Schein, Atmos Energy | See below |
+
+Version 3 is the proposed rule. The groups of versions 1 and 2 were used to improve it,
+so only its own 20 filings are a fair check. "Wrong" is Claude's judgement from the
+headlines, and the user checks it.
+
+**Known misses of version 3:** all of them are real reports called short notices.
+- Henry Schein: every table cell is on its own line in the file.
+- Kroger: a column of percentages stands between the amounts.
+- Atmos Energy and DTE Energy: the press release has no complete income statement.
+- Some files repeat an old report, such as a transcript. The same-quarter rule removes it.
+
+## Sentences to label (second draw, 2026-12-22)
+- The first draw was thrown away before any labelling, because too many were headings or
+  legal text and Claude had seen all of them. None of its sentences may come back.
+- `vega_llm/label_filter.py`: whole sentences of at least 8 words that end with a full
+  stop, without forward-looking statements, legal notices and contact information.
+- Each sentence's own fingerprint decides its half, so it can never move from the half
+  that Claude has read (1-50) to the hidden half (51-100).
+- **Claude never opens or prints sentences or labels 51-100.** They are only checked
+  with code that reports counts.
+- `label_sentences.py` shows one sentence at a time, without suggestions or sources.
+
+## Pilot
+Electronic Arts (2025-01-22) stays in the pilot, marked as a preliminary notice in
+`data_llm/reports/kinds.csv`.
 
 ## Rules
 - The pilot is only used to fix format, extraction and clarity. The prompt is never

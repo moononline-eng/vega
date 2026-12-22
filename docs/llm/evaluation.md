@@ -14,10 +14,18 @@ criterion, the final prompt and ONE model. None of them may change after results
   from more information. The report must say so.
 
 ## Which filings count
-- The first earnings filing (8-K, Item 2.02) of each quarter. Amended filings (8-K/A)
-  don't count, because the news was already public.
-- A filing less than 45 days after the last counted one is a follow-up and doesn't
-  count. Approved by the user on 2026-12-22.
+**Proposed rule, waiting for the user's approval.** It replaces the 45-day rule, which
+the user withdrew on 2026-12-22 because it counted short notices and removed the real
+reports. Dropping both filings was rejected too: it uses knowledge of a later filing.
+
+- Only full reports count. A full report has, in one of its documents, revenue, costs,
+  net income and earnings per share within 6,000 characters, each with two amounts in a
+  row (`vega_llm/report_type.py`). It uses only the filing's own content.
+- The figures must be recent. If the quarter end is known, it is at most 75 days before
+  the filing.
+- If two full reports cover the same quarter, the first counts. If a quarter end is
+  unknown, reports less than 45 days apart count as the same quarter.
+- Amended filings (8-K/A) don't count, because the news was already public.
 
 ## Three possible outcomes
 

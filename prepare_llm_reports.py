@@ -28,6 +28,14 @@ TEST_LISTS = {
 }
 
 
+# Electronic Arts, 2025-01-22: early figures, with the full report on 2025-02-04. The
+# user decided to keep it in the pilot with this mark.
+PRELIMINARY_NOTICES = {"0000712515-25-000007"}
+
+# The first draw. The user never labelled it, and its sentences may not come back.
+OLD_SENTENCES = FOLDER / "old_sentences.csv"
+
+
 def load_companies(list_date: str) -> list[companies.Company]:
     path = FOLDER / "companies" / f"{list_date}.wiki.txt"
     if not path.exists():
@@ -147,6 +155,19 @@ def save_reports(reports: list[sampling.Report], skipped: list[sampling.Skipped]
             writer.writerow([item.company, item.accession, item.reason])
 
 
+def save_kinds(reports: list[sampling.Report]) -> None:
+    """List what kind of filing each report is."""
+    with open(FOLDER / "reports" / "kinds.csv", "w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["accession", "group", "company", "kind"])
+        for report in reports:
+            kind = "report"
+            if report.filing.accession in PRELIMINARY_NOTICES:
+                kind = "preliminary notice"
+            name = report.filing.accession
+            writer.writerow([name, report.group, report.filing.company, kind])
+
+
 def load_reports() -> list[sampling.Report]:
     """Extract the text again from the saved pages, so SEC is only asked once."""
     folder = FOLDER / "reports"
@@ -183,13 +204,21 @@ def main() -> None:
     reports = load_reports()
     print(f"\nExtracted the text of {len(reports)} reports")
 
-    sheet = FOLDER / "sentences_to_label.csv"
-    if sheet.exists():
-        print(f"The sentence sheet already exists and is left alone: {sheet}")
+    save_kinds(reports)
+
+    folder = FOLDER / "labelling"
+    if (folder / "sentences_1-50.csv").exists():
+        print("The sentences were already drawn and are left alone")
         return
-    chosen = sampling.choose_sentences(reports)
-    sampling.write_sentence_sheet(chosen, sheet, FOLDER / "sentences_key.csv")
-    print(f"Sentences to label: {sheet}")
+    folder.mkdir(exist_ok=True)
+    excluded = set()
+    with open(OLD_SENTENCES, encoding="utf-8-sig", newline="") as file:
+        for row in csv.DictReader(file, delimiter=";"):
+            excluded.add(row["sentence"])
+    first, second = sampling.choose_sentences(reports, excluded)
+    sampling.write_sentences(first, folder / "sentences_1-50.csv", 1)
+    sampling.write_sentences(second, folder / "sentences_51-100.csv", 51)
+    print(f"Drew {len(first)} + {len(second)} sentences, without {len(excluded)} old ones")
 
 
 if __name__ == "__main__":

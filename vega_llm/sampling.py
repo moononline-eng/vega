@@ -14,23 +14,20 @@ from pathlib import Path
 from vega_llm.companies import Company
 from vega_llm.extract import ExtractionError, extract_text
 from vega_llm.filings import Filing, FilingError, first_reports, open_press_release
+from vega_llm.label_filter import usable_sentences
 from vega_llm.locks import new_york_date
 from vega_llm.sec_client import SecClient
-from vega_llm.sentences import split_sentences
 
 SEED = 20261222
 PILOT_REPORTS = 20
 PRACTICE_REPORTS = 10
-SENTENCES_PER_REPORT = 10
-# Longer ones are legal lists that can fill a page. They are too long to label.
-LONGEST_SENTENCE = 600
+SENTENCES_PER_HALF = 5
+# New seed for the second draw. The first draw was thrown away: too many headings.
+SENTENCE_SEED = 20261223
 
 # Before the cutoff locks of both models.
 FIRST_DAY = date(2025, 1, 1)
 LAST_DAY = date(2025, 6, 30)
-
-# Excel would read a cell that starts with one of these as a formula.
-LEADING_MARKS = "•·●▪■◦○–—-*+=@ "
 
 
 @dataclass(frozen=True)
@@ -102,45 +99,52 @@ def select_reports(
     raise FilingError(f"Only {len(reports)} usable reports were found")
 
 
-def choose_sentences(reports: list[Report], seed: int = SEED) -> list[tuple[str, str]]:
-    """Random sentences from the practice reports, as (filing number, sentence).
+def in_first_half(sentence: str) -> bool:
+    """Which half a sentence belongs to, decided by its own fingerprint.
 
-    Every report gives equally many, because one very long report would otherwise fill
-    half of the sheet. The final order is random, so both halves mix all reports.
+    So a sentence can never move from the half that may be read to the hidden half,
+    even if the filter is changed and the sentences are drawn again.
+    """
+    fingerprint = hashlib.sha256(sentence.lower().encode("utf-8")).hexdigest()
+    return int(fingerprint, 16) % 2 == 0
+
+
+def choose_sentences(
+    reports: list[Report], excluded: set[str], seed: int = SENTENCE_SEED
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Two random halves of 50 sentences, each as (filing number, sentence).
+
+    Every practice report gives 5 sentences to each half.
     """
     generator = random.Random(seed)
-    chosen = []
-    seen = set()
+    first = []
+    second = []
+    seen = set(excluded)
     for report in reports:
         if report.group != "practice":
             continue
-        pool = []
-        for sentence in split_sentences(report.text):
-            shown = sentence.lstrip(LEADING_MARKS)
-            if shown not in seen and len(shown) <= LONGEST_SENTENCE:
-                seen.add(shown)
-                pool.append((report.filing.accession, shown))
-        chosen.extend(generator.sample(pool, SENTENCES_PER_REPORT))
-    generator.shuffle(chosen)
-    return chosen
+        first_pool = []
+        second_pool = []
+        for sentence in usable_sentences(report.text):
+            if sentence in seen:
+                continue
+            seen.add(sentence)
+            if in_first_half(sentence):
+                first_pool.append((report.filing.accession, sentence))
+            else:
+                second_pool.append((report.filing.accession, sentence))
+        first.extend(generator.sample(first_pool, SENTENCES_PER_HALF))
+        second.extend(generator.sample(second_pool, SENTENCES_PER_HALF))
+    generator.shuffle(first)
+    generator.shuffle(second)
+    return first, second
 
 
-def write_sentence_sheet(
-    chosen: list[tuple[str, str]], sheet: Path, key: Path
-) -> None:
-    """Write the sheet to label, and a key with sources and fingerprints.
-
-    Mode "x" refuses to replace an existing sheet, so labels can never be lost.
-    """
-    with open(sheet, "x", encoding="utf-8-sig", newline="") as sheet_file:
-        writer = csv.writer(sheet_file, delimiter=";")
-        writer.writerow(["number", "label", "sentence"])
-        for index in range(len(chosen)):
-            writer.writerow([index + 1, "", chosen[index][1]])
-    with open(key, "x", encoding="utf-8", newline="") as key_file:
-        writer = csv.writer(key_file)
-        writer.writerow(["number", "accession", "sentence_sha256"])
+def write_sentences(chosen: list[tuple[str, str]], path: Path, first_number: int) -> None:
+    """Mode "x" refuses to replace an existing file, so labels always fit the sentences."""
+    with open(path, "x", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["number", "sentence", "accession"])
         for index in range(len(chosen)):
             accession, sentence = chosen[index]
-            fingerprint = hashlib.sha256(sentence.encode("utf-8")).hexdigest()
-            writer.writerow([index + 1, accession, fingerprint])
+            writer.writerow([first_number + index, sentence, accession])

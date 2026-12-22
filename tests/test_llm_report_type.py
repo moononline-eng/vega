@@ -57,9 +57,10 @@ def test_the_parts_must_be_close_together_and_in_one_document() -> None:
     assert not classify([HEADING + "\n" + STATEMENT["revenue"], text], FILED).is_full_report
 
 
-def test_percentage_changes_are_not_amounts() -> None:
+@pytest.mark.parametrize("cells", ["(4.0)% | 3.1 %", "$100 | 4.0%", "$100 | (4.0)%"])
+def test_percentage_changes_are_not_amounts(cells: str) -> None:
     # Found in Kenvue's preliminary figures of 2025-07-14.
-    changed = report().replace("$100 | $90", "(4.0)% | 3.1 %")
+    changed = report().replace("$100 | $90", cells)
     assert classify([changed], FILED).missing == ("revenue",)
 
 
@@ -83,6 +84,7 @@ def test_old_figures_shown_again_are_not_a_report(days: int, expected: bool) -> 
         ("ended March 31, 2025 and ended March 31, 2024", date(2025, 3, 31)),
         ("at April 20, 2025, ended March 29, 2025", date(2025, 3, 29)),
         ("April 24, 2025 - April 24, 2025 - ended March 31, 2025", date(2025, 3, 31)),
+        ("ended March 31, 2025, dividend for owners on April 15, 2025", date(2025, 3, 31)),
         ("ended February 30, 2025", None),
         ("ending June 30, 2025", None),
         ("First Quarter of 2025. See the annual report of January 3, 2025", None),

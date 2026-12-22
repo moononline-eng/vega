@@ -104,53 +104,59 @@ def test_only_original_filings_from_the_pilot_period_are_picked() -> None:
     assert sampling.pick_filing([amended, good, before], 1) == good
 
 
-def test_a_very_long_report_does_not_fill_the_sheet_and_long_lists_are_left_out() -> None:
-    # Found in Alexandria's report: 230,000 characters in one exhibit.
+def practice_reports(sentences_in_first: int = 60) -> list[sampling.Report]:
     reports = []
-    for cik in range(1, 11):
+    for cik in range(1, 12):
         lines = []
-        for number in range(1000 if cik == 1 else 12):
-            lines.append(f"Sentence {number} of company {cik} was made up here.")
-        lines.append(f"Legal list {cik} is far too long to label: " + "one more risk; " * 60)
-        filing = make_filing(cik)
-        reports.append(sampling.Report("practice", filing, "r.htm", "", "\n".join(lines)))
-    chosen = sampling.choose_sentences(reports)
-    from_first = 0
-    for accession, sentence in chosen:
-        assert len(sentence) <= 600
-        if accession == reports[0].filing.accession:
-            from_first += 1
-    assert from_first == 10
+        for number in range(sentences_in_first if cik == 1 else 60):
+            lines.append(f"Sentence {number} of made-up company {cik} is about its new lemonade.")
+        group = "pilot" if cik == 11 else "practice"
+        reports.append(sampling.Report(group, make_filing(cik), "r.htm", "", "\n".join(lines)))
+    return reports
 
 
-def test_sentences_come_only_from_practice_reports_and_have_no_labels(tmp_path: Path) -> None:
-    companies = make_companies(40)
-    reports, _ = sampling.select_reports(FakeSec(set()), companies, filings_for(companies))
-    practice = set()
-    for report in reports:
-        if report.group == "practice":
-            practice.add(report.filing.accession)
-    chosen = sampling.choose_sentences(reports)
-    assert chosen == sampling.choose_sentences(reports)
-    assert len(set(chosen)) == 100
-    per_report: dict[str, int] = {}
-    for accession, sentence in chosen:
-        assert accession in practice
-        per_report[accession] = per_report.get(accession, 0) + 1
-        assert sentence.startswith("Sentence")
+def test_both_halves_have_five_sentences_from_each_practice_report() -> None:
+    # The first draw found a report of 230,000 characters that filled half of the sheet.
+    reports = practice_reports(sentences_in_first=2000)
+    first, second = sampling.choose_sentences(reports, set())
+    assert (first, second) == sampling.choose_sentences(reports, set())
+    assert len(set(first + second)) == 100
+    for half in (first, second):
+        per_report: dict[str, int] = {}
+        for accession, _ in half:
+            per_report[accession] = per_report.get(accession, 0) + 1
+        assert list(per_report.values()) == [5] * 10
+        assert reports[10].filing.accession not in per_report
 
-    assert list(per_report.values()) == [10] * 10
 
-    sheet = tmp_path / "sheet.csv"
-    sampling.write_sentence_sheet(chosen, sheet, tmp_path / "key.csv")
-    with open(sheet, encoding="utf-8-sig", newline="") as file:
-        rows = list(csv.reader(file, delimiter=";"))
-    assert rows[0] == ["number", "label", "sentence"]
-    assert len(rows) == 101
-    for index in range(1, 101):
-        assert rows[index] == [str(index), "", chosen[index - 1][1]]
+def test_old_sentences_never_come_back() -> None:
+    reports = practice_reports()
+    first, second = sampling.choose_sentences(reports, set())
+    old = set()
+    for _, sentence in first + second:
+        old.add(sentence)
+    new_first, new_second = sampling.choose_sentences(reports, old)
+    for _, sentence in new_first + new_second:
+        assert sentence not in old
+
+
+def test_a_sentence_never_moves_to_the_other_half() -> None:
+    first, second = sampling.choose_sentences(practice_reports(), set(), seed=1)
+    other_first, other_second = sampling.choose_sentences(practice_reports(300), set(), seed=2)
+    assert not set(first) & set(other_second)
+    assert not set(second) & set(other_first)
+
+
+def test_sentence_files_are_numbered_and_never_replaced(tmp_path: Path) -> None:
+    path = tmp_path / "sentences.csv"
+    sampling.write_sentences([("a", "One; two, three."), ("b", "Four.")], path, 51)
+    with open(path, encoding="utf-8", newline="") as file:
+        rows = list(csv.reader(file))
+    assert rows == [
+        ["number", "sentence", "accession"], ["51", "One; two, three.", "a"], ["52", "Four.", "b"]
+    ]
     with pytest.raises(FileExistsError):
-        sampling.write_sentence_sheet(chosen, sheet, tmp_path / "key2.csv")
+        sampling.write_sentences([], path, 1)
 
 
 # --- Entry days ----------------------------------------------------------------
