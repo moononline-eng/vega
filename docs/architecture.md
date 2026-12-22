@@ -1,8 +1,7 @@
 # Architecture and design decisions
 
-These are the decisions approved for milestone 1. Only the settings
-(`config.toml`, `vega/config.py`) exist so far; the rest describes what will be
-built. Update this file when a decision changes.
+These are the decisions approved for milestone 1. Settings, data and validation
+exist so far; the rest describes what will be built. Update this file when a decision changes.
 
 ## Modules
 
@@ -51,13 +50,23 @@ one snapshot, rescaling all earlier prices by the same factor changes neither
 the returns nor whether a close is above its average.
 
 **Reproducibility.** A snapshot is never silently overwritten, and its SHA-256
-hash is recorded. Data files are not in git, because the prices are not ours to
+hash is recorded in `docs/data_snapshots.md`. The loader refuses a file that was
+changed after the download. `config.toml` names the snapshot to use. Data files are not in git, because the prices are not ours to
 publish.
 
 **Bad data stops the run.** Missing NYSE days, duplicates and zero prices are
 errors. Nothing is filled in, because an invented price gives an invented result.
-- Daily moves above 15% stop the run until the user has reviewed them.
-- Daily moves above 7% are listed for review without stopping the run.
+- Daily moves above 15% stop the run. There is no way to approve one yet,
+  because the development data has none. If one appears, the run stays stopped
+  until the user has reviewed it and an approval list has been added.
+- Daily moves above 7% are listed for review without stopping the run. Only the
+  user reviews them.
+- Moves are measured on adjusted prices in three ways: close to close, previous
+  close to open, and open to close. The last two catch a single bad open.
+- Open or close outside the day's low and high is reported, not fixed, and does
+  not stop the run. So is a bad high, low or volume, which are never traded on.
+- Yahoo's adjusted close is checked against its own dividend list. The
+  adjustment should change only on dividend days, and by the right amount.
 
 **NYSE days** come from `pandas_market_calendars`. A simple weekday check would
 miss holidays and special closures such as 11 to 14 September 2001.
@@ -66,7 +75,9 @@ miss holidays and special closures such as 11 to 14 September 2001.
 
 Data from 2022 onward is locked, so there is one honest final test.
 - The normal download stops at 2021-12-31, so locked prices are not on disk.
-- The loader also refuses later dates unless an explicit flag is given.
+- `download_data.py` has no option for downloading locked data.
+- The loader also refuses later dates unless an explicit flag is given. It checks
+  the dates in the files, not only the snapshot's description.
 - The lock date will be a constant in the code, not a setting, so editing
   `config.toml` cannot unlock the data.
 - In the locked test, pre-2022 prices only warm up the 200-day average. Both
@@ -116,6 +127,13 @@ markets behaved after 2021.
 
 The last two are robustness checks, not tuning. They are logged in
 `docs/experiments.md` and never used to change the strategy.
+
+## Environment
+
+`requirements.txt` lists the packages Vega uses directly.
+`requirements-lock.txt` pins every installed package, including indirect ones.
+Install from the lock file to recreate the environment. It was made on Windows
+with Python 3.13.
 
 ## Settings
 

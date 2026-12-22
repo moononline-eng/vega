@@ -1,6 +1,7 @@
 """Load config.toml and refuse to continue if anything in it is wrong."""
 
 import math
+import re
 import tomllib
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -24,6 +25,7 @@ class Config:
     yearly_interest_rate: float
     moving_average_days: int
     first_date: date
+    snapshot: str
     stop_move: float
     review_move: float
     max_fx_age_days: int
@@ -42,7 +44,7 @@ EXPECTED_SETTINGS: dict[str, list[str]] = {
     "robustness": ["cost_multiplier"],
     "cash": ["yearly_interest_rate"],
     "strategy": ["moving_average_days"],
-    "data": ["first_date"],
+    "data": ["first_date", "snapshot"],
     "validation": ["stop_move", "review_move", "max_fx_age_days"],
 }
 
@@ -72,6 +74,7 @@ def load_config(path: Path) -> Config:
             raw, "strategy", "moving_average_days"
         ),
         first_date=_read_date(raw, "data", "first_date"),
+        snapshot=_read_folder_name(raw, "data", "snapshot"),
         stop_move=_read_number(raw, "validation", "stop_move"),
         review_move=_read_number(raw, "validation", "review_move"),
         max_fx_age_days=_read_whole_number(raw, "validation", "max_fx_age_days"),
@@ -122,6 +125,16 @@ def _read_date(raw: dict, section: str, name: str) -> date:
     # A datetime also counts as a date in Python, so reject it first.
     if isinstance(value, datetime) or not isinstance(value, date):
         raise ConfigError(f"{section}.{name} must be a date, got {value!r}")
+    return value
+
+
+def _read_folder_name(raw: dict, section: str, name: str) -> str:
+    value = raw[section][name]
+    # Only simple names, so the path can never point outside the data folder.
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ConfigError(
+            f"{section}.{name} may only use letters, digits, - and _, got {value!r}"
+        )
     return value
 
 

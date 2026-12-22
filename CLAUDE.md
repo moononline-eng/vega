@@ -11,7 +11,9 @@ Design decisions and their reasons are in `docs/architecture.md`.
 
 ## Commands (PowerShell, from the project folder)
 - Run the tests: `.\.venv\Scripts\python -m pytest`
-- Install packages: `.\.venv\Scripts\python -m pip install -r requirements.txt`
+- Install packages: `.\.venv\Scripts\python -m pip install -r requirements-lock.txt`
+- Validate the data: `.\.venv\Scripts\python check_data.py`
+- After changing packages, update both `requirements.txt` and `requirements-lock.txt`
 
 ## Milestone 1
 Backtest one simple strategy on daily data and compare it honestly with
@@ -21,7 +23,8 @@ buy-and-hold of the same instrument.
   and splits, plus daily USD/SEK rates. Cache as CSV. Check for missing days,
   duplicates, zero prices, and extreme jumps. Unreviewed daily moves above 15%
   stop the run. List all daily moves above 7% for the user to review, without
-  stopping. SPY is research only; an EU investor would trade a UCITS equivalent.
+  stopping. Never mark a move as reviewed; that is the user's job. Report open or
+  close outside low-high, never fix it silently. SPY is research only; an EU investor would trade a UCITS equivalent.
 - **Strategy:** hold when the close is above its 200-day moving average,
   otherwise stay in USD cash. No trades until 200 days of data exist.
 - **Cash:** earns a configurable interest rate, default 0%.
