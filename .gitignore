@@ -5,6 +5,7 @@ __pycache__/
 
 # Downloaded prices and generated results
 /data/
+/data_backup/
 /output/
 
 # Secrets must never be committed

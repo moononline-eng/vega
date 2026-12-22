@@ -18,8 +18,18 @@ Downloaded 2026-12-22 19:16 UTC. Covers 1993-01-29 to 2021-12-31.
 | `usdsek.csv` | 7265 | `db2780b2f261bc4fb77dd163993f6ed4b56088f4364252989278e594cd76adf5` |
 
 **Validation:** no problems found. No move above 15%. 25 SPY entries above 7%,
-on 19 different days, are waiting for the user's review. No USD/SEK move is
+on 19 different days, were reviewed by the user (see below). No USD/SEK move is
 above 7%.
+
+**The user's review of the 19 large-move days, 2026-12-22,** before any strategy
+result was seen:
+- **Doubted:** the opening prices on 1997-10-28 and 2001-09-17. They look too low
+  compared with the index that day.
+- **Accepted:** all other days.
+
+All prices are kept unchanged. If a trade happens on a doubted day, an extra run
+is reported where that trade uses the day's close instead. That run is a
+robustness check and does not decide the outcome.
 
 **Opening prices:**
 - 1993 and 1994: the open equals the previous close on 14.2% and 9.5% of days.

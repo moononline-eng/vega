@@ -166,7 +166,10 @@ close, or that is on the list of moves above 7%, and report how many there were.
 Flagged trades are still made: removing them afterwards would change the strategy
 using knowledge it did not have.
 
-All large moves are unreviewed until the user says otherwise.
+The user has reviewed all large moves in the development data and doubts two
+opening prices (see `docs/data_snapshots.md`). They are listed in `config.toml`.
+The prices stay unchanged. If a trade happens on such a day, an extra run uses the
+day's close for that trade. The signals only use closes, so they stay the same.
 
 ## Safety
 

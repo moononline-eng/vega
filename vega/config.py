@@ -27,6 +27,7 @@ class Config:
     moving_average_days: int
     first_date: date
     snapshot: str
+    doubted_open_days: tuple[date, ...]
     stop_move: float
     review_move: float
     max_fx_age_days: int
@@ -45,7 +46,7 @@ EXPECTED_SETTINGS: dict[str, list[str]] = {
     "robustness": ["cost_multiplier"],
     "cash": ["yearly_interest_rate"],
     "strategy": ["moving_average_days"],
-    "data": ["first_date", "snapshot"],
+    "data": ["first_date", "snapshot", "doubted_open_days"],
     "validation": ["stop_move", "review_move", "max_fx_age_days"],
 }
 
@@ -77,6 +78,7 @@ def load_config(path: Path) -> Config:
         ),
         first_date=_read_date(raw, "data", "first_date"),
         snapshot=_read_folder_name(raw, "data", "snapshot"),
+        doubted_open_days=_read_dates(raw, "data", "doubted_open_days"),
         stop_move=_read_number(raw, "validation", "stop_move"),
         review_move=_read_number(raw, "validation", "review_move"),
         max_fx_age_days=_read_whole_number(raw, "validation", "max_fx_age_days"),
@@ -128,6 +130,18 @@ def _read_date(raw: dict, section: str, name: str) -> date:
     if isinstance(value, datetime) or not isinstance(value, date):
         raise ConfigError(f"{section}.{name} must be a date, got {value!r}")
     return value
+
+
+def _read_dates(raw: dict, section: str, name: str) -> tuple[date, ...]:
+    values = raw[section][name]
+    if not isinstance(values, list):
+        raise ConfigError(f"{section}.{name} must be a list of dates, got {values!r}")
+    dates = []
+    for value in values:
+        if isinstance(value, datetime) or not isinstance(value, date):
+            raise ConfigError(f"{section}.{name} must only have dates, got {value!r}")
+        dates.append(value)
+    return tuple(dates)
 
 
 def _read_folder_name(raw: dict, section: str, name: str) -> str:

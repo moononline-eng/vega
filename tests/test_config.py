@@ -36,6 +36,7 @@ def test_project_config_has_the_approved_values() -> None:
     assert config.moving_average_days == 200
     assert config.first_date == date(1993, 1, 29)
     assert config.snapshot == "development-2026-12-22"
+    assert config.doubted_open_days == (date(1997, 10, 28), date(2001, 9, 17))
     assert config.stop_move == 0.15
     assert config.review_move == 0.07
     assert config.max_fx_age_days == 5
@@ -94,6 +95,8 @@ def test_missing_file_is_rejected(tmp_path: Path) -> None:
         ("first_date = 1993-01-29", "first_date = 1993-01-29T00:00:00", "must be a date"),
         ('"development-2026-12-22"', '"../other"', "may only use letters"),
         ('"development-2026-12-22"', "5", "may only use letters"),
+        ("[1997-10-28, 2001-09-17]", "1997-10-28", "must be a list of dates"),
+        ("[1997-10-28, 2001-09-17]", '["1997-10-28"]', "must only have dates"),
         ("review_move = 0.07", "review_move = 0.0", "must be above 0"),
         ("stop_move = 0.15", "stop_move = 0.07", "must be above review_move"),
     ],
