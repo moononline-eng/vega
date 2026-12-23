@@ -52,8 +52,3 @@ strategy fails. See [weaknesses](weaknesses.md) and
 - It made less because Vega always reacts late. If the price falls from 110 to 95, below the average of 100, Vega sells at about 95. The price recovers to 105, above the average, and Vega buys back at about 105.
 - I believe the results because the code was heavily tested, and a separate calculation gave the same answer.
 - I did not expect agents in agentic software engineering to handle so much research and work for you. 
-
-Johan's guess, 2026-12-23, before step C:
-Claude has a small edge, because it may notice details that some
-analysts miss. The edge is not strong, because markets are hard to
-predict. The test may be unable to confirm it.
