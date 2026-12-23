@@ -373,7 +373,9 @@ def test_step_b_shows_counts_and_keeps_a_copy(
     assert "Valid answers: 34, invalid: 2, no answer: 0" in printed
     # Company 5 has no prices, and two answers are invalid.
     assert "MISSING in total: 3 of 36 = 8.33%" in printed
-    assert FakeApi.secret not in printed and "99" not in printed and "score" not in printed
+    # The hash is left out, because it can contain any digits.
+    shown = printed.split("SHA-256: ")[0]
+    assert FakeApi.secret not in printed and "99" not in shown and "score" not in shown
     assert "Copied 36 answers" in printed
     assert len(sec.opened) == asked
     digest = printed.split("SHA-256: ")[1].strip()
