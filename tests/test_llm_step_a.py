@@ -292,6 +292,7 @@ def test_step_c_uses_only_what_was_saved_and_runs_once(
     with pytest.raises(LockedDataError, match="not the same"):
         run_real_test.outcome()
     (tmp_path / "reports.json").write_text(fixed, encoding="utf-8")
+    monkeypatch.setattr(run_real_test, "ANSWERS_HASH", None)
     with pytest.raises(LockedDataError, match="not been fixed"):
         run_real_test.outcome()
     monkeypatch.setattr(run_real_test, "ANSWERS_HASH", good)

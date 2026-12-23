@@ -41,9 +41,9 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
 - **Stage 2:** the real test is built. Only its first batch of 20 reports was approved,
   and it is done (`run_first_batch.py`). Never send it again.
   The rest is split into steps A (free checks, `run_step_a.py`), B (score) and C (outcome).
-  Step A is done. Step B is approved with a total project limit of $19. Prices, returns,
+  Step A is done. Step B is done, at $16.33 in total. Step C is NOT approved. Prices, returns,
   scores and reasons are never shown, opened or summarised before step C. Rules in `docs/llm/real_test.md`; they never
-  change after results. No paid calls outside step B. No returns joined
+  change after results. No more paid calls. No returns joined
   with scores until the user approves step C.
 - **Models:** `claude-haiku-4-5-20251001` is the main model, `claude-haiku-5-5` a
   comparison in the pilot. The scorer is model-independent, with a cutoff lock per

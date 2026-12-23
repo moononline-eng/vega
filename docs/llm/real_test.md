@@ -169,3 +169,15 @@ Run twice with the same answer. Paid calls: none. No price or return was shown.
   exact dates (`simulate_real_test.py --exact`) give about 0.07 in the normal world and
   0.09-0.10 in the strongly clustered one, for an interval entirely above 0. "Edge found" needs
   more: at a true correlation of 0.10 it comes in 47-85% of the made-up tests.
+
+## Result of step B (2026-12-23)
+No score, reason, price or return was shown or opened.
+
+- **Answers:** 2,488 valid (2,468 from this step and 20 from the first batch), 0 invalid, 0
+  without an answer. Every request in this step was sent exactly once, in 13 batches.
+- **Cost:** $15.4631 for this step, $16.3343 for the whole project. The limit was $19.
+- **Missing, including invalid answers:** 39 of 2,493, 1.56%, below the 5% limit.
+- **Fixed answers:** a copy of all 2,488 answers is in `data_llm/real_test/answers_copy/`, with a
+  list of each file's SHA-256 in `hashes.txt`. The SHA-256 of that list is
+  `c7f51d28234bee2750c182d8b22fb70ae71426492375b179b02cc3255fe45b6e`.
+  Step C refuses to run if an answer or the list has changed.

@@ -44,7 +44,9 @@ APPROVED_MODEL: str | None = "claude-haiku-4-5-20251001"
 # Approved by the user on 2026-12-23: $19.
 APPROVED_LIMIT: int | None = 19_000_000_000
 # The hash of the answers, written here after step B. Step C checks it.
-ANSWERS_HASH: str | None = None
+ANSWERS_HASH: str | None = (
+    "c7f51d28234bee2750c182d8b22fb70ae71426492375b179b02cc3255fe45b6e"
+)
 # Step C.
 OUTCOME_APPROVED = False
 
