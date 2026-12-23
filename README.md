@@ -49,7 +49,16 @@ the first test, that data was not used.
 Read more: [conclusion](docs/conclusion.md), [all results](docs/experiments.md),
 [known weaknesses](docs/weaknesses.md).
 
-## How the test was kept honest
+## A second question: can Claude read earnings reports?
+
+This was separate research, without any trading. Claude Haiku 4.5 read 2,454 earnings press
+releases and scored each from -10 to +10. The question was whether the score predicted if
+the share would beat SPY over the next 5 trading days.
+
+**The answer was "no strong edge".** The correlation was +0.007, where 0 means no link. A small
+edge can't be ruled out. See [the full result](docs/llm/result.md).
+
+## How the first test was kept honest
 
 - The success criterion was written down before any result was seen.
 - A decision made after the market closes is traded at the next day's opening price.
@@ -91,5 +100,5 @@ old prices after each dividend.
 | `docs/architecture.md` | Design decisions and reasons |
 | `docs/data_snapshots.md` | The data used and its quality |
 
-**Status:** the first milestone, a backtester that can be trusted, is finished. No
-further work has started.
+**Status:** the first milestone, a backtester that can be trusted, is finished,
+and so is the research on earnings reports. No further work has started.
