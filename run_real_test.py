@@ -20,6 +20,7 @@ from vega_llm.batch import BatchScorer
 from vega_llm.budget import DOLLAR, Budget
 from vega_llm.judge import EDGE, MOST_MISSING, STRONG_EDGE, Verdict, judge
 from vega_llm.companies import Company
+from vega_llm.extras import Extras, calculate_extras
 from vega_llm.filings import Filing
 from vega_llm.locks import LockedDataError, get_lock
 from vega_llm.real_test import (
@@ -49,6 +50,8 @@ ANSWERS_HASH: str | None = (
 )
 # Step C.
 OUTCOME_APPROVED = False
+# The hash of the price files from step A, written here before step C.
+PRICES_HASH: str | None = None
 
 # The day the lists of filings were saved. Later filings are not in the test.
 LISTED_AT = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)
@@ -57,6 +60,9 @@ TEST_FOLDER = FOLDER / "real_test"
 REPORT_LIST = TEST_FOLDER / "reports.json"
 RESULT = TEST_FOLDER / "result.txt"
 ANSWERS_COPY = TEST_FOLDER / "answers_copy"
+PRICES = TEST_FOLDER / "prices"
+PRICES_COPY = TEST_FOLDER / "prices_copy"
+FIGURES = Path("docs/llm/result.json")
 
 
 def check_score_approved(model_id: str | None, limit: int | None) -> tuple[str, int]:
@@ -204,6 +210,31 @@ def summarise_step_b(
           f"limit {MOST_MISSING:.0%}")
 
 
+def describe_extras(extras: Extras) -> str:
+    """The descriptive figures as text."""
+    lines = ["", "Correlation with the return above SPY, for each predictor by itself:"]
+    for name in extras.correlations:
+        found = extras.correlations[name]
+        lines.append(f"  {name}: {found.value:+.3f} ({found.low:+.3f} to {found.high:+.3f})")
+    lines.append("Average return above SPY for five groups, lowest scores first:")
+    for number, group in enumerate(extras.groups, start=1):
+        lowest, highest = extras.group_scores[number - 1]
+        lines.append(f"  Group {number}, scores {lowest:+d} to {highest:+d}: {group.value:+.2%} "
+                     f"({group.low:+.2%} to {group.high:+.2%})")
+    lines.append(f"  All reports: {extras.average_of_all:+.2%}")
+    return "\n".join(lines) + "\n"
+
+
+def save_figures(verdict: Verdict, extras: Extras, path: Path) -> None:
+    """The figures for the chart. No single report's score or return is saved."""
+    groups = []
+    for group, (lowest, highest) in zip(extras.groups, extras.group_scores):
+        groups.append({"value": group.value, "low": group.low, "high": group.high,
+                       "lowest_score": lowest, "highest_score": highest})
+    path.write_text(json.dumps({"outcome": verdict.outcome, "groups": groups}, indent=1),
+                    encoding="utf-8")
+
+
 def refuse_to_fetch(address: str, parameters: dict[str, str]) -> tuple[int, bytes]:
     raise LockedDataError("Steps B and C only uses prices that were saved in step A")
 
@@ -253,8 +284,9 @@ def outcome() -> None:
         scorer = Scorer(None, budget, FOLDER / "answers")
         check_answers(scorer, model_id, reports)
         check_copy(answer_paths(scorer, model_id, reports), ANSWERS_COPY, ANSWERS_HASH)
+        check_copy(list(PRICES.iterdir()), PRICES_COPY, PRICES_HASH)
         spy, histories, notes = load_prices(
-            client, reports, days, TEST_FOLDER / "prices", allow_locked_prices=True,
+            client, reports, days, PRICES, allow_locked_prices=True,
             fetch=refuse_to_fetch,
         )
         rows, more_notes = make_rows(
@@ -264,10 +296,20 @@ def outcome() -> None:
     finally:
         budget.close()
     few = count_per_company(companies, reports)
-    text = describe(judge(rows, allow_returns=True), notes + more_notes + few + aside)
+    # The user wants to be told before anything is calculated.
+    missing = 0
+    for row in rows:
+        missing += row.missing is not None
+    if missing > MOST_MISSING * len(rows):
+        raise LockedDataError(f"{missing} of {len(rows)} reports are missing, above the limit")
+    verdict = judge(rows, allow_returns=True)
+    extras = calculate_extras(rows, verdict, allow_returns=True)
+    text = describe(verdict, notes + more_notes + few + aside)
     with open(RESULT, "x", encoding="utf-8") as file:
-        file.write(text)
-    print(text)
+        file.write(text + describe_extras(extras))
+    save_figures(verdict, extras, FIGURES)
+    # The long list of notes is only in the file.
+    print(text.split("\nNotes:")[0] + "\n" + describe_extras(extras))
 
 
 def main() -> None:

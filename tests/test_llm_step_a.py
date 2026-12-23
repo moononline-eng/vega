@@ -8,6 +8,7 @@ from typing import Any
 import httpx2
 import pytest
 
+import plot_result
 import run_real_test
 import run_step_a as step
 from tests.test_llm_batch import FakeBatches
@@ -246,6 +247,11 @@ def prepare_outcome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(run_real_test, "RESULT", tmp_path / "result.txt")
     monkeypatch.setattr(run_real_test, "LISTED_AT", LISTED_AT)
     monkeypatch.setattr(run_real_test, "ANSWERS_COPY", tmp_path / "answers_copy")
+    monkeypatch.setattr(run_real_test, "PRICES", tmp_path / "prices")
+    monkeypatch.setattr(run_real_test, "PRICES_COPY", tmp_path / "prices_copy")
+    monkeypatch.setattr(run_real_test, "PRICES_HASH", None)
+    monkeypatch.setattr(run_real_test, "FIGURES", tmp_path / "result.json")
+    monkeypatch.setattr(run_real_test, "OUTCOME_APPROVED", False)
     monkeypatch.setattr(run_real_test, "SecClient", get_sec)
     monkeypatch.setattr(run_real_test, "load_companies", get_companies)
     monkeypatch.setattr(run_real_test, "load_saved_filings", saved)
@@ -298,16 +304,38 @@ def test_step_c_uses_only_what_was_saved_and_runs_once(
     monkeypatch.setattr(run_real_test, "ANSWERS_HASH", good)
     before = paths[0].read_bytes()
     paths[0].write_bytes(before + b" ")
-    with pytest.raises(LockedDataError, match="have changed since"):
+    with pytest.raises(LockedDataError, match="have changed since answers_copy"):
         run_real_test.outcome()
     paths[0].write_bytes(before)
+    with pytest.raises(LockedDataError, match="prices_copy has not been fixed"):
+        run_real_test.outcome()
+    prices = list((tmp_path / "prices").iterdir())
+    fixed_prices = copy_answers(prices, tmp_path / "prices_copy")
+    monkeypatch.setattr(run_real_test, "PRICES_HASH", fixed_prices)
+    before = prices[0].read_bytes()
+    prices[0].write_bytes(before + b" ")
+    with pytest.raises(LockedDataError, match="have changed since prices_copy"):
+        run_real_test.outcome()
+    prices[0].write_bytes(before)
+    # Too many missing reports stop everything before any figure is calculated.
+    with monkeypatch.context() as changed:
+        changed.setattr(run_real_test, "MOST_MISSING", 0.01)
+        changed.setattr(run_real_test, "judge", never_judge)
+        with pytest.raises(LockedDataError, match="1 of 36 reports are missing"):
+            run_real_test.outcome()
     asked = len(sec.opened)
     capsys.readouterr()
     run_real_test.outcome()
     printed = capsys.readouterr().out
     # The last 4 of the 40 companies reported too late for 5 full trading days.
     assert "Reports: 35, missing: 1" in printed
-    assert (tmp_path / "result.txt").read_text(encoding="utf-8") in printed
+    saved = (tmp_path / "result.txt").read_text(encoding="utf-8")
+    assert printed.split("Correlation with")[0].strip() in saved
+    assert "Our word list: " in printed and "Group 5, scores" in printed
+    figures = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    assert len(figures["groups"]) == 5
+    plot_result.draw(figures, tmp_path / "chart.png")
+    assert (tmp_path / "chart.png").stat().st_size > 10_000
     assert len(sec.opened) == asked  # nothing was downloaded
     with pytest.raises(LockedDataError, match="only once"):
         run_real_test.outcome()
@@ -422,6 +450,10 @@ def test_the_connection_is_not_tried_forever(tmp_path: Path) -> None:
     score_reports(batches, HAIKU_45, reports, True, no_wait)
     assert len(api.sent) == 1
     budget.close()
+
+
+def never_judge(*_: object, **__: object) -> None:
+    raise AssertionError("it was calculated")
 
 
 def ignore_answers(*_: object) -> None:

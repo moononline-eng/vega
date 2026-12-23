@@ -204,7 +204,7 @@ def keep_collecting(batches: BatchScorer, wait: Callable[[float], None]) -> Coll
 
 
 def copy_answers(paths: list[Path], folder: Path) -> str:
-    """Copy the answers byte for byte, and return one hash that covers them all.
+    """Copy the files (answers or prices) byte for byte, and return one hash that covers them all.
 
     The hash is that of a list with every file's name and own hash.
     """
@@ -220,9 +220,9 @@ def copy_answers(paths: list[Path], folder: Path) -> str:
 
 
 def check_copy(paths: list[Path], folder: Path, expected: str | None) -> None:
-    """Stop unless the answers are exactly those that were copied after step B."""
+    """Stop unless the files are exactly those that were copied."""
     if expected is None or not (folder / "hashes.txt").exists():
-        raise LockedDataError("The answers have not been fixed after step B")
+        raise LockedDataError(f"{folder.name} has not been fixed with a hash")
     listed = (folder / "hashes.txt").read_bytes()
     if hashlib.sha256(listed).hexdigest() != expected:
         raise LockedDataError("The list of hashes has changed")
@@ -230,7 +230,7 @@ def check_copy(paths: list[Path], folder: Path, expected: str | None) -> None:
     for path in paths:
         found[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     if found != json.loads(listed):
-        raise LockedDataError("The answers have changed since step B")
+        raise LockedDataError(f"The files have changed since {folder.name} was made")
 
 
 def score_reports(
