@@ -1,7 +1,8 @@
 """Check the method of the real test with made-up scores and returns.
 
 Run from the project folder:
-    .\\.venv\\Scripts\\python simulate_real_test.py
+    .\\.venv\\Scripts\\python simulate_real_test.py            before step A, both models
+    .\\.venv\\Scripts\\python simulate_real_test.py --exact    the exact reports from step A
 
 Only dates and company names of locked filings are used, never a report or a price. The
 made-up data goes through exactly the same code as the real test.
@@ -12,7 +13,7 @@ import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import numpy as np
 
@@ -21,6 +22,8 @@ from vega_llm import judge, timing
 from vega_llm.companies import clean_cell
 from vega_llm.filings import Filing, first_reports
 from vega_llm.locks import MODEL_LOCKS, new_york_date
+from vega_llm.real_test import TestReport, load_prices
+from vega_llm.returns import find_missing, find_window
 
 RUNS = 2000
 SEED = 20261223
@@ -122,6 +125,55 @@ def load_calendar(model_id: str) -> Calendar:
                     len(days))
 
 
+def load_exact_calendar(model_id: str) -> Calendar:
+    """The entry days of the reports with a text and prices, fixed in step A.
+
+    Only dates, names and whether prices exist are used, never a price or a return.
+    """
+    fixed = {}
+    path = FOLDER / "real_test" / "reports.json"
+    for accession, _, problem in json.loads(path.read_text(encoding="utf-8")):
+        fixed[accession] = problem
+    start = MODEL_LOCKS[model_id].test_start()
+    # The same calendar as in step A, so that the saved price files are found.
+    days = timing.load_trading_days(date(2025, 1, 2), LISTED_AT.date())
+    reports = []
+    for member in load_companies(TEST_LISTS[model_id]):
+        for filing in load_saved_filings(member.cik, member.name):
+            if filing.accession in fixed:
+                reports.append(TestReport(member, filing, None, fixed[filing.accession]))
+    if len(reports) != len(fixed):
+        raise ValueError("The reports don't match the list from step A")
+    spy, histories, _ = load_prices(
+        None, reports, days, FOLDER / "real_test" / "prices", allow_locked_prices=True,
+        fetch=refuse_to_fetch,
+    )
+    test_days = timing.load_trading_days(start, LISTED_AT.date())
+    sector_of = load_sectors(TEST_LISTS[model_id])
+    names = sorted(set(sector_of.values()))
+    numbers: dict[int, int] = {}
+    company = []
+    sector = []
+    entries = []
+    weeks = []
+    for report in reports:
+        cik = report.company.cik
+        window = find_window(report.filing.accepted_at, days)
+        if report.problem is not None or find_missing(histories[cik], spy, window)[1] is not None:
+            continue
+        numbers.setdefault(cik, len(numbers))
+        company.append(numbers[cik])
+        sector.append(names.index(sector_of[cik]))
+        entries.append(timing.entry_index(report.filing.accepted_at, test_days))
+        weeks.append(judge.week_number(window.days[0]))
+    return Calendar(np.array(company), np.array(sector), np.array(entries), np.array(weeks),
+                    len(test_days))
+
+
+def refuse_to_fetch(address: str, parameters: dict[str, str]) -> tuple[int, bytes]:
+    raise ValueError("Only saved prices may be used here")
+
+
 def scaled(values: np.ndarray) -> np.ndarray:
     return (values - values.mean()) / values.std()
 
@@ -188,10 +240,9 @@ def find_link(calendar: Calendar, target: float) -> float:
     return target / (total / tries) * 0.1
 
 
-def run_many(task: tuple[str, World, float, int]) -> dict[str, float]:
+def run_many(task: tuple[Calendar, World, float, int]) -> dict[str, float]:
     """The share of made-up tests with each outcome."""
-    model_id, world, target, seed = task
-    calendar = load_calendar(model_id)
+    calendar, world, target, seed = task
     link = find_link(calendar, target)
     generator = np.random.default_rng([SEED, seed])
     names = ("edge", "no strong edge", "inconclusive", "a", "b", "c", "a and b",
@@ -219,22 +270,32 @@ def run_many(task: tuple[str, World, float, int]) -> dict[str, float]:
 
 def main() -> None:
     tasks = []
-    for model_id in MODEL_LOCKS:
-        calendar = load_calendar(model_id)
+    labels = []
+    # --exact: the reports that were fixed in step A, for the chosen model only.
+    is_exact = sys.argv[1:] == ["--exact"]
+    models = list(MODEL_LOCKS)
+    targets = (0.0, 0.05, 0.08, 0.10)
+    if is_exact:
+        models = ["claude-haiku-4-5-20251001"]
+        targets = (0.0, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10)
+    for model_id in models:
+        calendar = load_exact_calendar(model_id) if is_exact else load_calendar(model_id)
         sizes = np.unique(calendar.week, return_counts=True)[1]
         print(f"{model_id}: {len(calendar.week)} reports in {len(sizes)} weeks, which count as "
               f"{sizes.sum() ** 2 / (sizes**2).sum():.1f} equal weeks")
         for world in (NORMAL, CALM, WILD, CLUSTERED):
-            for target in (0.0, 0.05, 0.08, 0.10):
-                tasks.append((model_id, world, target, len(tasks)))
-        tasks.append((model_id, DRIFT, 0.0, len(tasks)))
+            for target in targets:
+                tasks.append((calendar, world, target, len(tasks)))
+                labels.append(model_id)
+        labels.append(model_id)
+        tasks.append((calendar, DRIFT, 0.0, len(tasks)))
     with ProcessPoolExecutor(12) as pool:
         results = list(pool.map(run_many, tasks))
     print(f"{RUNS} made-up tests per line. Shares in percent.")
     print("model | world | true | EDGE | NO STRONG | INCONCL | a | b | c | a+b | true inside "
           "| mean corr | top 20% | 5-day spread")
-    for task, found in zip(tasks, results):
-        line = f"{task[0][7:16]} | {task[1].name} | {task[2]:.2f}"
+    for label, task, found in zip(labels, tasks, results):
+        line = f"{label[7:16]} | {task[1].name} | {task[2]:.2f}"
         for name in ("edge", "no strong edge", "inconclusive", "a", "b", "c", "a and b", "inside"):
             line += f" | {found[name] * 100:.1f}"
         line += f" | {found['value']:+.3f} | {found['top']:+.2%} | {found['spread']:.1%}"

@@ -144,3 +144,25 @@ approval, and everything stops after each step.
   sent at most 3 times. Invalid answers are never sent again.
 - **Start:** steps B and C in `run_real_test.py` refuse to run until the user's approval of
   each is written in it, and step C refuses to run a second time.
+
+## Result of step A (2026-12-23)
+Run twice with the same answer. Paid calls: none. No price or return was shown.
+
+- **Reports:** 2,493 counted, 319 filings set aside. 20 are already scored, 5 have no usable
+  text, and 2,468 are left to score.
+- **Cost of the rest:** exact input $14.8568, highest possible output $3.0850, together
+  $17.9418. No report is too long for the model.
+- **Missing:** 39 of 2,493, 1.56%, below the 5% limit. SPY has prices for every report.
+- **Not part of that percentage:** 22 companies have no counted report at all, mostly because
+  the locked rule doesn't recognise their files, and 27 have fewer than the usual 5. Together
+  that is up to 171 reports. Some of these never existed, because companies were bought.
+- **Possible errors in our own handling, not fixed:** ExxonMobil (4 reports) has the same ticker
+  as before, but under a new SEC number. Warner Bros. Discovery (5) has too little text in the
+  exhibit that is chosen as its press release.
+- **Gaps at the source:** Yahoo has only the last day or days of Bio-Techne, AES, Kenvue and
+  MarketAxess.
+- **Smallest detectable correlation** with 2,454 usable reports, 80% chance: 0.058 if all
+  are independent and 0.082 if shared dates halve the information. The simulations with the
+  exact dates (`simulate_real_test.py --exact`) give about 0.07 in the normal world and
+  0.09-0.10 in the strongly clustered one, for an interval entirely above 0. "Edge found" needs
+  more: at a true correlation of 0.10 it comes in 47-85% of the made-up tests.
