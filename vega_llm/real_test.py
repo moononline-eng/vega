@@ -13,7 +13,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from vega_llm import vader, wordlist
-from vega_llm.batch import BatchReport, BatchScorer
+from vega_llm.api_client import ApiCallError
+from vega_llm.batch import BatchReport, BatchScorer, Collected
 from vega_llm.companies import Company
 from vega_llm.extract import ExtractionError, extract_text, read_page
 from vega_llm.filings import (
@@ -42,8 +43,8 @@ from vega_llm.sec_client import SecClient
 from vega_llm.sentences import split_sentences
 from vega_llm.timing import TradingDay, entry_index, is_complete
 
-# Requests that got no answer are sent again, at most this many times in total.
-MOST_ATTEMPTS = 3
+# A lost connection while waiting is free to try again, for about an hour in a row.
+MOST_LOST = 60
 # Days after the last exit day, to see whether a stock really stopped trading.
 DAYS_AFTER = 10
 DAYS_BEFORE = 10
@@ -184,6 +185,54 @@ def count_per_company(companies: list[Company], reports: list[TestReport]) -> li
     return lines
 
 
+def keep_collecting(batches: BatchScorer, wait: Callable[[float], None]) -> Collected:
+    """Wait for the batch under way. A lost connection never leads to a new batch."""
+    lost = 0
+    while True:
+        try:
+            collected = batches.collect()
+            lost = 0
+        except ApiCallError:
+            lost += 1
+            if lost > MOST_LOST:
+                raise
+            print("  no connection, trying to collect the same batch again", flush=True)
+            collected = None
+        if collected is not None:
+            return collected
+        wait(60)
+
+
+def copy_answers(paths: list[Path], folder: Path) -> str:
+    """Copy the answers byte for byte, and return one hash that covers them all.
+
+    The hash is that of a list with every file's name and own hash.
+    """
+    hashes = {}
+    folder.mkdir(parents=True, exist_ok=False)
+    for path in sorted(paths):
+        content = path.read_bytes()
+        (folder / path.name).write_bytes(content)
+        hashes[path.name] = hashlib.sha256(content).hexdigest()
+    text = json.dumps(hashes, indent=1, sort_keys=True)
+    (folder / "hashes.txt").write_bytes(text.encode("utf-8"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def check_copy(paths: list[Path], folder: Path, expected: str | None) -> None:
+    """Stop unless the answers are exactly those that were copied after step B."""
+    if expected is None or not (folder / "hashes.txt").exists():
+        raise LockedDataError("The answers have not been fixed after step B")
+    listed = (folder / "hashes.txt").read_bytes()
+    if hashlib.sha256(listed).hexdigest() != expected:
+        raise LockedDataError("The list of hashes has changed")
+    found = {}
+    for path in paths:
+        found[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if found != json.loads(listed):
+        raise LockedDataError("The answers have changed since step B")
+
+
 def score_reports(
     batches: BatchScorer,
     model_id: str,
@@ -196,18 +245,12 @@ def score_reports(
     for report in reports:
         if report.problem is None:
             wanted.append(BatchReport(report.text, report.filing.accepted_at))
-    failures = 0
-    while failures < MOST_ATTEMPTS:
+    while True:
         if batches.read_state() is None:
             if batches.submit(model_id, wanted, allow_locked_reports) == 0:
                 return
-        collected = batches.collect()
-        while collected is None:
-            wait(60)
-            collected = batches.collect()
+        collected = keep_collecting(batches, wait)
         print(f"  {collected.answers} answers, without answer: {collected.unanswered}", flush=True)
-        if len(collected.unanswered) > 0:
-            failures += 1
 
 
 def load_listing(client: SecClient, company: Company, folder: Path) -> Listing:

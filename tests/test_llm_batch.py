@@ -308,3 +308,25 @@ def test_batch_errors_reveal_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
         client.create_batch([("a", make_request(HAIKU_45, "x"))])
     assert "secret" not in str(caught.value)
     assert len(seen) == 1
+
+
+def test_each_request_has_its_own_three_tries(
+    tmp_path: Path, budget: Budget, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeBatches("expired")  # the first request of every batch gets no answer
+    monkeypatch.setattr(batch, "MOST_REQUESTS", 2)
+    sizes = []
+    for _ in range(20):
+        # A new program each time: the number of tries is remembered on disk.
+        work = make(tmp_path, budget, client)
+        sent = work.submit(HAIKU_45, reports(6))
+        if sent == 0:
+            break
+        sizes.append(sent)
+        work.collect()
+    tries: dict[str, int] = {}
+    for requests in client.sent:
+        for name, _ in requests:
+            tries[name] = tries.get(name, 0) + 1
+    assert max(tries.values()) == 3
+    assert len(tries) == 6  # one unlucky request never stops the others

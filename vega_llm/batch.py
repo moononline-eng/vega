@@ -19,6 +19,8 @@ from vega_llm.scorer import Question, Scorer, highest_cost
 # reserved at a time.
 MOST_REQUESTS = 200
 MOST_BYTES = 100_000_000
+# A request that got no answer is sent at most this many times in total.
+MOST_ATTEMPTS = 3
 
 
 class BatchError(Exception):
@@ -46,6 +48,7 @@ class BatchScorer:
         self.client = client
         self.scorer = scorer
         self.path = state_path
+        self.attempts_path = state_path.with_name("attempts.json")
 
     def read_state(self) -> dict | None:
         """The batch under way, or None."""
@@ -64,6 +67,12 @@ class BatchScorer:
         temporary.write_text(json.dumps(state, indent=1), encoding="utf-8")
         os.replace(temporary, self.path)
 
+    def read_attempts(self) -> dict[str, int]:
+        """How many times each request was sent, also by earlier runs."""
+        if not self.attempts_path.exists():
+            return {}
+        return json.loads(self.attempts_path.read_text(encoding="utf-8"))
+
     def submit(
         self, model_id: str, reports: list[BatchReport], allow_locked_reports: bool = False
     ) -> int:
@@ -72,11 +81,13 @@ class BatchScorer:
             raise BatchError("A batch is already under way")
         # All locks are checked before any money is reserved.
         questions: dict[str, Question] = {}
+        attempts = self.read_attempts()
         for report in reports:
             question = self.scorer.prepare(
                 model_id, report.text, report.accepted_at, 1, allow_locked_reports
             )
-            if not question.path.exists():
+            has_tries_left = attempts.get(question.name, 0) < MOST_ATTEMPTS
+            if not question.path.exists() and has_tries_left:
                 questions[question.name] = question
 
         budget = self.scorer.budget
@@ -93,10 +104,12 @@ class BatchScorer:
             # The first one is always tried, so that a lack of money stops the program.
             call = budget.reserve(highest, "batch " + question.note())
             chosen.append((question.name, question.request))
+            attempts[question.name] = attempts.get(question.name, 0) + 1
             state["requests"][question.name] = {"call": call, "identity": question.identity}
         if len(chosen) == 0:
             return 0
         self.write_state(state)
+        self.attempts_path.write_text(json.dumps(attempts), encoding="utf-8")
         state["batch_id"] = self.client.create_batch(chosen)
         self.write_state(state)
         return len(chosen)

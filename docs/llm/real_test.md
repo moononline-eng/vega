@@ -156,7 +156,9 @@ Run twice with the same answer. Paid calls: none. No price or return was shown.
 - **Not part of that percentage:** 22 companies have no counted report at all, mostly because
   the locked rule doesn't recognise their files, and 27 have fewer than the usual 5. Together
   that is up to 171 reports. Some of these never existed, because companies were bought.
-- **Possible errors in our own handling, not fixed:** ExxonMobil (4 reports) has the same ticker
+- **Possible errors in our own handling. The user decided on 2026-12-23 to leave both as they
+  are. The final report also says that up to about 8% of the reports could be absent if
+  companies that are never or seldom counted are included:** ExxonMobil (4 reports) has the same ticker
   as before, but under a new SEC number. Warner Bros. Discovery (5) saves each page as
   a picture with the text behind it, as one long line. The lines contain "|", which our code
   uses to recognise table rows, so it finds no sentences and refuses the report.

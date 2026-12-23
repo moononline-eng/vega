@@ -41,9 +41,9 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
 - **Stage 2:** the real test is built. Only its first batch of 20 reports was approved,
   and it is done (`run_first_batch.py`). Never send it again.
   The rest is split into steps A (free checks, `run_step_a.py`), B (score) and C (outcome).
-  Only step A is approved: it saves reports and prices to disk, but prices, returns, scores
-  and reasons are never shown or summarised. Rules in `docs/llm/real_test.md`; they never
-  change after results. No other paid calls until the user approves step B. No returns joined
+  Step A is done. Step B is approved with a total project limit of $19. Prices, returns,
+  scores and reasons are never shown, opened or summarised before step C. Rules in `docs/llm/real_test.md`; they never
+  change after results. No paid calls outside step B. No returns joined
   with scores until the user approves step C.
 - **Models:** `claude-haiku-4-5-20251001` is the main model, `claude-haiku-5-5` a
   comparison in the pilot. The scorer is model-independent, with a cutoff lock per
@@ -65,7 +65,7 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
 - **Which filings count:** decided from the filing's own content only, never from later
   filings. The rule (`vega_llm/report_type.py`, version 1.0) is approved and locked.
   Never change it without a new version that the user has approved.
-- **Cost:** $5 in total for both models and all calls, enforced before each call. No
+- **Cost:** at most $19 in total for the whole project, enforced before each call. No
   paid call before the user approves a new estimate. The user creates the API key,
   `VEGA_ANTHROPIC_API_KEY` in `.env`.
 - **The scores in `data_llm/my_scores.csv`** were made with help from Google's AI. Always label

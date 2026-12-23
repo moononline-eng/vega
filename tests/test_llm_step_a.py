@@ -21,7 +21,14 @@ from vega_llm.budget import Budget
 from vega_llm.companies import Company
 from vega_llm.locks import LockedDataError
 from vega_llm.prices import PriceError
-from vega_llm.real_test import TestReport, load_prices, save_report_list, score_reports
+from vega_llm.real_test import (
+    TestReport,
+    check_copy,
+    copy_answers,
+    load_prices,
+    save_report_list,
+    score_reports,
+)
 from vega_llm.returns import find_missing, find_window
 from vega_llm.scorer import Scorer, ScorerError, make_request
 
@@ -238,6 +245,7 @@ def prepare_outcome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(run_real_test, "REPORT_LIST", tmp_path / "reports.json")
     monkeypatch.setattr(run_real_test, "RESULT", tmp_path / "result.txt")
     monkeypatch.setattr(run_real_test, "LISTED_AT", LISTED_AT)
+    monkeypatch.setattr(run_real_test, "ANSWERS_COPY", tmp_path / "answers_copy")
     monkeypatch.setattr(run_real_test, "SecClient", get_sec)
     monkeypatch.setattr(run_real_test, "load_companies", get_companies)
     monkeypatch.setattr(run_real_test, "load_saved_filings", saved)
@@ -274,6 +282,8 @@ def test_step_c_uses_only_what_was_saved_and_runs_once(
     score_reports(batches, HAIKU_45, reports, True, no_wait)
     budget.close()
     make_words_differ(monkeypatch)
+    paths = list((tmp_path / "answers").glob("*.json"))
+    good = copy_answers(paths, tmp_path / "answers_copy")
     with pytest.raises(LockedDataError, match="step C"):
         run_real_test.outcome()
     monkeypatch.setattr(run_real_test, "OUTCOME_APPROVED", True)
@@ -282,6 +292,14 @@ def test_step_c_uses_only_what_was_saved_and_runs_once(
     with pytest.raises(LockedDataError, match="not the same"):
         run_real_test.outcome()
     (tmp_path / "reports.json").write_text(fixed, encoding="utf-8")
+    with pytest.raises(LockedDataError, match="not been fixed"):
+        run_real_test.outcome()
+    monkeypatch.setattr(run_real_test, "ANSWERS_HASH", good)
+    before = paths[0].read_bytes()
+    paths[0].write_bytes(before + b" ")
+    with pytest.raises(LockedDataError, match="have changed since"):
+        run_real_test.outcome()
+    paths[0].write_bytes(before)
     asked = len(sec.opened)
     capsys.readouterr()
     run_real_test.outcome()
@@ -309,9 +327,98 @@ def test_step_c_refuses_when_step_b_is_not_finished_or_prices_are_not_saved(
     for path in (tmp_path / "prices").glob("SPY*"):
         path.unlink()
     monkeypatch.setattr(run_real_test, "check_answers", ignore_answers)
+    monkeypatch.setattr(run_real_test, "check_copy", ignore_answers)
     with pytest.raises(LockedDataError, match="saved in step A"):
         run_real_test.outcome()
     assert not (tmp_path / "result.txt").exists()
+
+
+class FakeApi(FakeBatches):
+    """Loses the connection a few times while the batch is under way."""
+
+    lost = 0
+    secret = "The hidden reason"
+
+    def batch_has_ended(self, batch_id: str) -> bool:
+        if self.lost > 0:
+            self.lost -= 1
+            raise ApiCallError("APIConnectionError")
+        return True
+
+
+def run_step_b(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api: FakeApi) -> None:
+    def get_api(paid_calls_approved: bool):
+        assert paid_calls_approved
+        return api
+
+    monkeypatch.setattr(run_real_test, "ApiClient", get_api)
+    monkeypatch.setattr("vega_llm.real_test.time.sleep", no_wait)
+    # The default value of the waiting function was set when the module was loaded.
+    monkeypatch.setattr(score_reports, "__defaults__", (False, no_wait))
+    run_real_test.score()
+
+
+def test_step_b_shows_counts_and_keeps_a_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    sec, _, budget, _ = prepare_outcome(tmp_path, monkeypatch)
+    budget.close()
+    api = FakeApi("not valid", json.dumps({"reason": FakeApi.secret, "score": 99}))
+    api.lost = 5
+    capsys.readouterr()
+    asked = len(sec.opened)
+    run_step_b(tmp_path, monkeypatch, api)
+    printed = capsys.readouterr().out
+    assert len(api.sent) == 1  # a lost connection never sends again
+    assert "Valid answers: 34, invalid: 2, no answer: 0" in printed
+    # Company 5 has no prices, and two answers are invalid.
+    assert "MISSING in total: 3 of 36 = 8.33%" in printed
+    assert FakeApi.secret not in printed and "99" not in printed and "score" not in printed
+    assert "Copied 36 answers" in printed
+    assert len(sec.opened) == asked
+    digest = printed.split("SHA-256: ")[1].strip()
+    paths = list((tmp_path / "answers").glob("*.json"))
+    check_copy(paths, tmp_path / "answers_copy", digest)
+    for path in paths:
+        assert (tmp_path / "answers_copy" / path.name).read_bytes() == path.read_bytes()
+    with pytest.raises(LockedDataError, match="Step B is finished"):
+        run_step_b(tmp_path, monkeypatch, api)
+
+
+def test_the_copy_reveals_every_change(tmp_path: Path) -> None:
+    answers = tmp_path / "answers"
+    answers.mkdir()
+    for name in ("a.json", "b.json"):
+        (answers / name).write_bytes(name.encode())
+    paths = sorted(answers.glob("*.json"))
+    copy = tmp_path / "copy"
+    digest = copy_answers(paths, copy)
+    check_copy(paths[::-1], copy, digest)
+    with pytest.raises(LockedDataError, match="have changed"):
+        check_copy(paths[:1], copy, digest)
+    with pytest.raises(LockedDataError, match="not been fixed"):
+        check_copy(paths, copy, None)
+    with pytest.raises(FileExistsError):
+        copy_answers(paths, copy)
+    listed = (copy / "hashes.txt").read_text(encoding="utf-8")
+    (copy / "hashes.txt").write_text(listed.replace("a", "c", 1), encoding="utf-8")
+    with pytest.raises(LockedDataError, match="list of hashes"):
+        check_copy(paths, copy, digest)
+
+
+def test_the_connection_is_not_tried_forever(tmp_path: Path) -> None:
+    sec, listed = build(tmp_path, 1)
+    reports, _ = select(sec, listed, tmp_path)
+    budget = Budget(tmp_path / "costs.jsonl")
+    api = FakeApi()
+    api.lost = 1000
+    batches = BatchScorer(api, Scorer(None, budget, tmp_path / "answers"), tmp_path / "b.json")
+    with pytest.raises(ApiCallError):
+        score_reports(batches, HAIKU_45, reports, True, no_wait)
+    api.lost = 0
+    score_reports(batches, HAIKU_45, reports, True, no_wait)
+    assert len(api.sent) == 1
+    budget.close()
 
 
 def ignore_answers(*_: object) -> None:
@@ -347,3 +454,15 @@ def test_the_check_and_the_outcome_agree_about_what_is_missing(tmp_path: Path) -
         window = find_window(report.filing.accepted_at, DAYS)
         history = histories[report.company.cik]
         assert calculate(history, spy, window).missing == find_missing(history, spy, window)[1]
+
+
+def test_step_b_refuses_another_list_of_reports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, _, budget, _ = prepare_outcome(tmp_path, monkeypatch)
+    budget.close()
+    (tmp_path / "reports.json").write_text("[]", encoding="utf-8")
+    api = FakeApi()
+    with pytest.raises(LockedDataError, match="not the same"):
+        run_step_b(tmp_path, monkeypatch, api)
+    assert api.sent == []

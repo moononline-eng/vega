@@ -271,9 +271,10 @@ def test_the_program_waits_for_a_slow_batch(tmp_path: Path) -> None:
 def test_steps_b_and_c_need_their_own_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
-    # The user chose the model on 2026-12-23, but has not approved step B or C.
+    # The user approved the model and step B with $19 on 2026-12-23, but not step C.
     assert run_real_test.APPROVED_MODEL == HAIKU_45
-    assert run_real_test.APPROVED_LIMIT is None
+    assert run_real_test.APPROVED_LIMIT == 19_000_000_000
+    monkeypatch.setattr(run_real_test, "APPROVED_LIMIT", None)
     assert run_real_test.OUTCOME_APPROVED is False
     for option, step in (("--score", "step B"), ("--outcome", "step C")):
         monkeypatch.setattr("sys.argv", ["run_real_test.py", option])
@@ -305,6 +306,7 @@ def test_the_result_names_every_missing_report() -> None:
     assert "Gone Ltd, 2025-03-03: no price history found" in text
     assert "missing: 1" in text
     assert "a note" in text
+    assert "up to about 8% of the reports could be absent" in text
 
 
 def test_a_weak_edge_is_called_weak() -> None:

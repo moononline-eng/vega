@@ -24,13 +24,16 @@ from vega_llm.filings import Filing
 from vega_llm.locks import LockedDataError, get_lock
 from vega_llm.real_test import (
     TestReport,
+    check_copy,
     check_report_list,
+    copy_answers,
     count_per_company,
     load_prices,
     make_rows,
     score_reports,
     select_reports,
 )
+from vega_llm.returns import PriceHistory, find_missing, find_window
 from vega_llm.scorer import Scorer
 from vega_llm.sec_client import SecClient
 from vega_llm.timing import TradingDay
@@ -38,7 +41,10 @@ from vega_llm.timing import TradingDay
 # The model was chosen by the user on 2026-12-23.
 APPROVED_MODEL: str | None = "claude-haiku-4-5-20251001"
 # Step B: the total for the whole project, in nanodollars, including what is already spent.
-APPROVED_LIMIT: int | None = None
+# Approved by the user on 2026-12-23: $19.
+APPROVED_LIMIT: int | None = 19_000_000_000
+# The hash of the answers, written here after step B. Step C checks it.
+ANSWERS_HASH: str | None = None
 # Step C.
 OUTCOME_APPROVED = False
 
@@ -48,6 +54,7 @@ CALENDAR_START = date(2025, 1, 2)
 TEST_FOLDER = FOLDER / "real_test"
 REPORT_LIST = TEST_FOLDER / "reports.json"
 RESULT = TEST_FOLDER / "result.txt"
+ANSWERS_COPY = TEST_FOLDER / "answers_copy"
 
 
 def check_score_approved(model_id: str | None, limit: int | None) -> tuple[str, int]:
@@ -108,6 +115,8 @@ def describe(verdict: Verdict, notes: list[str]) -> str:
         f"({verdict.beyond_baselines.low:+.3f} to {verdict.beyond_baselines.high:+.3f})",
         f"c) Top 20% above SPY: {verdict.top_return:+.2%}, before costs",
         f"Reports without listed words: {verdict.without_list_words}",
+        "Only counted reports are in the missing percentage. If companies that are never or "
+        "seldom counted are included, up to about 8% of the reports could be absent.",
         "",
         "Extra figures that did not decide the outcome:",
         f"Interval for c: {verdict.top_interval.low:+.2%} to {verdict.top_interval.high:+.2%}",
@@ -143,15 +152,68 @@ def check_answers(scorer: Scorer, model_id: str, reports: list[TestReport]) -> N
         raise LockedDataError(f"{without} reports have no answers, so step B is not finished")
 
 
+def answer_paths(scorer: Scorer, model_id: str, reports: list[TestReport]) -> list[Path]:
+    """The saved answers of the counted reports."""
+    paths = []
+    for report in reports:
+        if report.problem is None:
+            question = scorer.prepare(
+                model_id, report.text, report.filing.accepted_at, 1, allow_locked_reports=True
+            )
+            if question.path.exists():
+                paths.append(question.path)
+    return paths
+
+
+def summarise_step_b(
+    scorer: Scorer,
+    model_id: str,
+    reports: list[TestReport],
+    spy: PriceHistory,
+    histories: dict[int, PriceHistory | None],
+    days: list[TradingDay],
+) -> None:
+    """Counts only. Never a score, a reason, a price or the text of an invalid answer."""
+    valid = 0
+    invalid = 0
+    without_answer = 0
+    missing = 0
+    for report in reports:
+        window = find_window(report.filing.accepted_at, days)
+        is_missing = find_missing(histories[report.company.cik], spy, window)[1] is not None
+        if report.problem is not None:
+            is_missing = True
+        else:
+            question = scorer.prepare(
+                model_id, report.text, report.filing.accepted_at, 1, allow_locked_reports=True
+            )
+            if not question.path.exists():
+                without_answer += 1
+                is_missing = True
+            elif scorer.load(question.path, question.identity).error is not None:
+                invalid += 1
+                is_missing = True
+                print(f"  invalid answer: {report.company.name}, {window.days[0]}")
+            else:
+                valid += 1
+        missing += is_missing
+    print(f"Valid answers: {valid}, invalid: {invalid}, no answer: {without_answer}")
+    print(f"MISSING in total: {missing} of {len(reports)} = {missing / len(reports):.2%}, "
+          f"limit {MOST_MISSING:.0%}")
+
+
 def refuse_to_fetch(address: str, parameters: dict[str, str]) -> tuple[int, bytes]:
-    raise LockedDataError("Step C only uses prices that were saved in step A")
+    raise LockedDataError("Steps B and C only uses prices that were saved in step A")
 
 
 def score() -> None:
     """Step B. Prints no score."""
     model_id, limit = check_score_approved(APPROVED_MODEL, APPROVED_LIMIT)
+    if ANSWERS_COPY.exists():
+        raise LockedDataError("Step B is finished")
+    client = SecClient()
     days = timing.load_trading_days(CALENDAR_START, LISTED_AT.date())
-    reports, _ = load_reports(SecClient(), model_id, load_companies(TEST_LISTS[model_id]), days)
+    reports, _ = load_reports(client, model_id, load_companies(TEST_LISTS[model_id]), days)
     check_report_list(reports, REPORT_LIST)
     budget = Budget(FOLDER / "costs.jsonl", limit=limit)
     try:
@@ -161,7 +223,15 @@ def score() -> None:
             BatchScorer(api, scorer, TEST_FOLDER / "batch.json"), model_id, reports,
             allow_locked_reports=True,
         )
-        print(f"Spent in total: ${budget.spent() / DOLLAR:.4f}")
+        print(f"Spent in total: ${budget.spent() / DOLLAR:.4f}, calls without a known cost: "
+              f"{len(budget.open_calls)}")
+        spy, histories, _ = load_prices(
+            client, reports, days, TEST_FOLDER / "prices", allow_locked_prices=True,
+            fetch=refuse_to_fetch,
+        )
+        summarise_step_b(scorer, model_id, reports, spy, histories, days)
+        paths = answer_paths(scorer, model_id, reports)
+        print(f"Copied {len(paths)} answers. SHA-256: {copy_answers(paths, ANSWERS_COPY)}")
     finally:
         budget.close()
 
@@ -180,6 +250,7 @@ def outcome() -> None:
     try:
         scorer = Scorer(None, budget, FOLDER / "answers")
         check_answers(scorer, model_id, reports)
+        check_copy(answer_paths(scorer, model_id, reports), ANSWERS_COPY, ANSWERS_HASH)
         spy, histories, notes = load_prices(
             client, reports, days, TEST_FOLDER / "prices", allow_locked_prices=True,
             fetch=refuse_to_fetch,
