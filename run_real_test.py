@@ -49,9 +49,12 @@ ANSWERS_HASH: str | None = (
     "c7f51d28234bee2750c182d8b22fb70ae71426492375b179b02cc3255fe45b6e"
 )
 # Step C.
-OUTCOME_APPROVED = False
+# Approved by the user on 2026-12-23: run it once.
+OUTCOME_APPROVED = True
 # The hash of the price files from step A, written here before step C.
-PRICES_HASH: str | None = None
+PRICES_HASH: str | None = (
+    "60e54bc8ca7c9e393629ee3d42ce94c783012602614c7ee2760d9fc623d6d984"
+)
 
 # The day the lists of filings were saved. Later filings are not in the test.
 LISTED_AT = datetime(2026, 12, 22, 21, 0, tzinfo=timezone.utc)

@@ -271,11 +271,12 @@ def test_the_program_waits_for_a_slow_batch(tmp_path: Path) -> None:
 def test_steps_b_and_c_need_their_own_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
-    # The user approved the model and step B with $19 on 2026-12-23, but not step C.
+    # The user approved the model, step B with $19 and step C on 2026-12-23.
     assert run_real_test.APPROVED_MODEL == HAIKU_45
     assert run_real_test.APPROVED_LIMIT == 19_000_000_000
     monkeypatch.setattr(run_real_test, "APPROVED_LIMIT", None)
-    assert run_real_test.OUTCOME_APPROVED is False
+    assert run_real_test.OUTCOME_APPROVED is True
+    monkeypatch.setattr(run_real_test, "OUTCOME_APPROVED", False)
     for option, step in (("--score", "step B"), ("--outcome", "step C")):
         monkeypatch.setattr("sys.argv", ["run_real_test.py", option])
         with pytest.raises(LockedDataError, match=f"not approved {step}"):

@@ -181,3 +181,15 @@ No score, reason, price or return was shown or opened.
   list of each file's SHA-256 in `hashes.txt`. The SHA-256 of that list is
   `c7f51d28234bee2750c182d8b22fb70ae71426492375b179b02cc3255fe45b6e`.
   Step C refuses to run if an answer or the list has changed.
+
+## Before step C (2026-12-23)
+- **Unchanged since step A** (commit `fab6ecd`): the prompt, model, scorer, text extraction, report
+  selection, timing, returns and outcome rules are the same files, byte for byte. Only the
+  handling around them has changed: lost connections, copies and hashes, and the report's text.
+- **Price snapshot:** the 949 files downloaded in step A are copied to
+  `data_llm/real_test/prices_copy/`. The SHA-256 of their list of hashes is
+  `60e54bc8ca7c9e393629ee3d42ce94c783012602614c7ee2760d9fc623d6d984`.
+- **Descriptive figures** the user asked for: the correlation of each predictor by itself, and the
+  average return of five groups by score. They never decide the outcome. If they don't agree with
+  the outcome's own figures, the program stops.
+- If more than 5% are missing, the program stops before calculating anything.
