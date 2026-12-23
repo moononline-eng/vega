@@ -1,13 +1,22 @@
 # Vega
 
-Vega is a personal research project in Python. It tests whether a simple trading
-rule would have done better than just buying a US stock index fund and keeping it.
+Vega is a personal research project in Python. It asked two questions about US stocks,
+and set the rules for judging each answer before seeing any result.
 
-**The answer for the first rule was no.** It failed the success criterion that was
-set before the test, so it is not traded.
+| Study | Question | Answer |
+|---|---|---|
+| 1 | Does a simple trading rule beat buying an index fund and keeping it? | **No.** It failed its success criterion |
+| 2 | Can Claude, an AI model, read earnings reports and predict which shares beat the market? | **No strong edge found** |
 
-Vega is a backtester: it replays history with simulated money. It cannot place
-orders or connect to a broker. Nothing here is investment advice.
+Vega only studies the past, with simulated money. It can't place orders or connect to a
+broker.
+
+**This is not financial advice.** Don't use it to decide what to buy or sell.
+
+**Who made it:** an AI agent, Claude Code, wrote the code. Johan Georgescu directed the
+work, set the success criterion and approved each step, with help from an AI advisor.
+
+# Study 1: a simple trading rule
 
 ## What was tested
 
@@ -49,16 +58,7 @@ the first test, that data was not used.
 Read more: [conclusion](docs/conclusion.md), [all results](docs/experiments.md),
 [known weaknesses](docs/weaknesses.md).
 
-## A second question: can Claude read earnings reports?
-
-This was separate research, without any trading. Claude Haiku 4.5 read 2,454 earnings press
-releases and scored each from -10 to +10. The question was whether the score predicted if
-the share would beat SPY over the next 5 trading days.
-
-**The answer was "no strong edge".** The correlation was +0.007, where 0 means no link. A small
-edge can't be ruled out. See [the full result](docs/llm/result.md).
-
-## How the first test was kept honest
+## How it was kept honest
 
 - The success criterion was written down before any result was seen.
 - A decision made after the market closes is traded at the next day's opening price.
@@ -72,7 +72,32 @@ edge can't be ruled out. See [the full result](docs/llm/result.md).
 The results still have limits. For example, taxes are ignored, the fees are
 placeholders and the prices come from one free source.
 
-## Run it yourself
+# Study 2: can Claude read earnings reports?
+
+Companies publish a press release about their results every quarter. Claude Haiku 4.5
+scored each release from -10 (very negative) to +10 (very positive), seeing only its text.
+The question was whether the score predicted if the share would beat SPY over the next 5
+trading days.
+
+## The result: no strong edge
+
+![Average return for five groups of scores](docs/llm/result.png)
+
+- **The link was close to zero.** The correlation was +0.007, where 0 means no link and 1 a
+  perfect one. The 95% interval was -0.065 to +0.080.
+- **Low scores did as well as high ones.** The averages don't rise from left to right.
+- **It was close to "inconclusive".** The interval had to end below 0.08, and it only just
+  did. A small edge can't be ruled out.
+
+2,454 reports from August 2025 to late 2026 were used, all published after the model's
+training data ends, so it could not remember what happened.
+
+Read more: [full result and weaknesses](docs/llm/result.md),
+[rules set beforehand](docs/llm/real_test.md), [design](docs/llm/design.md).
+
+# Run it yourself
+
+## Study 1, free
 
 Windows PowerShell with Python 3.13:
 
@@ -89,16 +114,50 @@ The reports are saved in `output/`. Price data is not included in this project. 
 download can differ very slightly from the one used here, because the source rescales
 old prices after each dividend.
 
-## Where things are
+## Study 2, some commands cost money
+
+The tests need no account or key. Commands that fetch reports or call Claude read two
+values from a file called `.env`:
+
+1. Copy `.env.example` to `.env`.
+2. `SEC_CONTACT`: your name and email. The US regulator SEC asks for this from programs
+   that download reports. It is sent only to SEC.
+3. `VEGA_ANTHROPIC_API_KEY`: your own key from Anthropic. Needed only to call Claude.
+
+Git ignores `.env`. **Never commit it or share it.**
+
+**These commands use your key and cost real money:**
+
+| Command | What it cost here |
+|---|---|
+| `run_pilot.py --trial` or `--paid` | $0.73 for the whole pilot |
+| `run_first_batch.py --paid` | $0.14 |
+| `run_real_test.py --score` | $15.46 |
+
+Without these options, the first two only prepare and estimate, and the third does nothing.
+The approvals from the original run are still in the code, so **`--score` is not locked for
+you**. The program has a spending limit, but set one in your Anthropic account too.
+
+The downloaded reports, scores and prices are not included, so the exact result can't be
+recreated from this repo alone.
+
+# Where things are
 
 | Path | Contents |
 |---|---|
 | `config.toml` | Money, costs and other settings |
-| `vega/` | The code, one file per job |
+| `vega/` | Code for study 1, one file per job |
+| `vega_llm/` | Code for study 2: reports, scoring, spending limit and judging |
 | `tests/` | The tests |
-| `docs/evaluation.md` | The success criterion and exact definitions |
+| `docs/evaluation.md` | Study 1: the success criterion and exact definitions |
+| `docs/llm/` | Study 2: design, rules, result and weaknesses |
 | `docs/architecture.md` | Design decisions and reasons |
-| `docs/data_snapshots.md` | The data used and its quality |
+| `docs/data_snapshots.md` | Study 1: the data used and its quality |
+| `CLAUDE.md` | The rules the AI agent had to follow |
 
-**Status:** the first milestone, a backtester that can be trusted, is finished,
-and so is the research on earnings reports. No further work has started.
+**Status:** both studies are finished. No further work has started.
+
+# License
+
+[MIT](LICENSE). Study 2 also uses VADER, a word list and program by C.J. Hutto, under its
+[own MIT license](licenses/VADER.txt).
