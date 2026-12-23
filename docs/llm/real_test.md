@@ -157,8 +157,9 @@ Run twice with the same answer. Paid calls: none. No price or return was shown.
   the locked rule doesn't recognise their files, and 27 have fewer than the usual 5. Together
   that is up to 171 reports. Some of these never existed, because companies were bought.
 - **Possible errors in our own handling, not fixed:** ExxonMobil (4 reports) has the same ticker
-  as before, but under a new SEC number. Warner Bros. Discovery (5) has too little text in the
-  exhibit that is chosen as its press release.
+  as before, but under a new SEC number. Warner Bros. Discovery (5) saves each page as
+  a picture with the text behind it, as one long line. The lines contain "|", which our code
+  uses to recognise table rows, so it finds no sentences and refuses the report.
 - **Gaps at the source:** Yahoo has only the last day or days of Bio-Techne, AES, Kenvue and
   MarketAxess.
 - **Smallest detectable correlation** with 2,454 usable reports, 80% chance: 0.058 if all
