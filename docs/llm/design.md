@@ -230,5 +230,5 @@ Electronic Arts (2025-01-22) stays in the pilot, marked as a preliminary notice 
 - The pilot is only used to fix format, extraction and clarity. The prompt is never
   adjusted because of how a company performed.
 - Words for our list are never chosen from pilot reports or stock returns.
-- The repo is private. It is never made public or pushed unless the user asks.
+- The user plans to make the repo public. Only the user pushes it or changes its visibility.
 - Downloaded reports and scores are in `data_llm/`, which is not in git.

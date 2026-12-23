@@ -87,9 +87,12 @@ Code is in `vega_llm/`, design in `docs/llm/design.md`, judging in `docs/llm/eva
 - Never list all environment variables.
 - Never show a credential in code, output, logs, git or chat.
 
-## Private repo
-Never make this repo public or push it anywhere unless the user asks. Never commit
-secrets, downloaded reports or prices.
+## Publishing
+The user plans to make this repo public, so treat everything committed as public.
+- **Never push, and never change the repo's visibility.** Only the user does that.
+- Never commit secrets, email addresses, local paths with a username, downloaded reports,
+  scores or prices.
+- Never rewrite the history. It was done once, see `docs/architecture.md`.
 
 ## Milestone 1 (finished)
 Backtest one simple strategy on daily data and compare it honestly with
