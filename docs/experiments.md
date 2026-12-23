@@ -11,7 +11,7 @@ are never removed or replaced.
 
 ## Variant 1: 200-day average, FAILED
 
-Code: commit `2850580`. Data: snapshot `development-2026-12-22`. This was the first
+Code: commit `67357c5`. Data: snapshot `development-2026-12-22`. This was the first
 and only strategy run on real data. Neither the strategy, the settings nor the
 criterion was changed afterwards.
 

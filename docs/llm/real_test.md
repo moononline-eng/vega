@@ -183,7 +183,7 @@ No score, reason, price or return was shown or opened.
   Step C refuses to run if an answer or the list has changed.
 
 ## Before step C (2026-12-23)
-- **Unchanged since step A** (commit `fab6ecd`): the prompt, model, scorer, text extraction, report
+- **Unchanged since step A** (commit `5f6b386`): the prompt, model, scorer, text extraction, report
   selection, timing, returns and outcome rules are the same files, byte for byte. Only the
   handling around them has changed: lost connections, copies and hashes, and the report's text.
 - **Price snapshot:** the 949 files downloaded in step A are copied to

@@ -235,3 +235,9 @@ with Python 3.13.
 Settings are in `config.toml`, which Python can read without an extra package.
 Missing, misspelled, unknown or unreasonable settings stop the program. A
 misspelled fee that was silently ignored would make every result wrong.
+
+## The git history was rewritten once
+On 2026-12-23 the user rewrote the first 50 commits, only to replace their email address
+with GitHub's no-reply address. Every commit number changed. The files, dates, names and
+messages did not: all 50 were compared with the originals. Two references to old commit
+numbers, in `experiments.md` and `llm/real_test.md`, were corrected afterwards.
